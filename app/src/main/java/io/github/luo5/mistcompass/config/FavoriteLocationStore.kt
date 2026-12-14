@@ -1,0 +1,138 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 luo-5
+package io.github.luo5.mistcompass.config
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.UUID
+
+/**
+ * 常用地点收藏夹本地存储（仅在模块 App 进程使用，不依赖 Xposed API）。
+ */
+object FavoriteLocationStore {
+
+    private const val PREFS_NAME = "mistcompass_favorites"
+    private const val KEY_FAVORITES_JSON = "favorites_json"
+    private const val KEY_INITIALIZED = "favorites_initialized"
+
+    data class FavoriteLocation(
+        val id: String,
+        val name: String,
+        val lat: Double,
+        val lng: Double,
+        val coordSystem: ConfigManager.CoordSystem,
+        val createdAt: Long
+    )
+
+    fun list(context: Context): List<FavoriteLocation> {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        if (!prefs.getBoolean(KEY_INITIALIZED, false)) {
+            val seeded = defaultFavorites()
+            saveList(context, seeded)
+            return seeded
+        }
+        val raw = prefs.getString(KEY_FAVORITES_JSON, "[]") ?: "[]"
+        return parseJson(raw)
+    }
+
+    fun add(
+        context: Context,
+        name: String,
+        lat: Double,
+        lng: Double,
+        coordSystem: ConfigManager.CoordSystem
+    ): FavoriteLocation {
+        val cleanName = name.trim().ifEmpty { "未命名地点" }
+        val item = FavoriteLocation(
+            id = UUID.randomUUID().toString(),
+            name = cleanName,
+            lat = lat,
+            lng = lng,
+            coordSystem = coordSystem,
+            createdAt = System.currentTimeMillis()
+        )
+        val current = list(context).toMutableList()
+        current.add(0, item)
+        saveList(context, current)
+        return item
+    }
+
+    fun delete(context: Context, id: String) {
+        val current = list(context).filterNot { it.id == id }
+        saveList(context, current)
+    }
+
+    private fun saveList(context: Context, items: List<FavoriteLocation>) {
+        val array = JSONArray()
+        for (item in items) {
+            val obj = JSONObject()
+                .put("id", item.id)
+                .put("name", item.name)
+                .put("lat", item.lat)
+                .put("lng", item.lng)
+                .put("coordSystem", item.coordSystem.name)
+                .put("createdAt", item.createdAt)
+            array.put(obj)
+        }
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_INITIALIZED, true)
+            .putString(KEY_FAVORITES_JSON, array.toString())
+            .apply()
+    }
+
+    private fun parseJson(raw: String): List<FavoriteLocation> {
+        val result = ArrayList<FavoriteLocation>()
+        try {
+            val array = JSONArray(raw)
+            for (i in 0 until array.length()) {
+                val obj = array.optJSONObject(i) ?: continue
+                val id = obj.optString("id").takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString()
+                val name = obj.optString("name").takeIf { it.isNotBlank() } ?: "未命名地点"
+                val lat = obj.optDouble("lat", Double.NaN)
+                val lng = obj.optDouble("lng", Double.NaN)
+                if (!lat.isFinite() || !lng.isFinite()) continue
+                val cs = try {
+                    ConfigManager.CoordSystem.valueOf(obj.optString("coordSystem", ConfigManager.CoordSystem.GCJ02.name))
+                } catch (_: Throwable) {
+                    ConfigManager.CoordSystem.GCJ02
+                }
+                val createdAt = obj.optLong("createdAt", 0L)
+                result.add(FavoriteLocation(id, name, lat, lng, cs, createdAt))
+            }
+        } catch (_: Throwable) {
+        }
+        return result
+    }
+
+    private fun defaultFavorites(): List<FavoriteLocation> {
+        val now = System.currentTimeMillis()
+        return listOf(
+            FavoriteLocation(
+                id = "preset-beijing-tiananmen",
+                name = "北京天安门",
+                lat = 39.908823,
+                lng = 116.397470,
+                coordSystem = ConfigManager.CoordSystem.GCJ02,
+                createdAt = now
+            ),
+            FavoriteLocation(
+                id = "preset-shanghai-oriental-pearl",
+                name = "上海东方明珠",
+                lat = 31.239663,
+                lng = 121.499763,
+                coordSystem = ConfigManager.CoordSystem.GCJ02,
+                createdAt = now
+            ),
+            FavoriteLocation(
+                id = "preset-shenzhen-civic-center",
+                name = "深圳市民中心",
+                lat = 22.543527,
+                lng = 114.057939,
+                coordSystem = ConfigManager.CoordSystem.GCJ02,
+                createdAt = now
+            )
+        )
+    }
+}

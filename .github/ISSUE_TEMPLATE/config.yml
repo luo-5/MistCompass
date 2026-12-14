@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 安全漏洞私下报告 / Security Vulnerability
+    url: https://github.com/luo-5
+    about: 请勿在公开 Issue 中披露安全漏洞细节，详见 SECURITY.md

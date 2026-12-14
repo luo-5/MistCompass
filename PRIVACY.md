@@ -1,0 +1,51 @@
+# 隐私政策 / Privacy Policy
+
+> **适用项目：** MistCompass（晨雾罗盘，开源 Android 位置调试模块）
+> **版权方：** `luo-5`
+> **最后更新：** 2026-12-14
+>
+> 本政策以简体中文版本为准，如实披露本软件的权限使用与本地数据处理方式。
+
+---
+
+## 一、核心承诺：零遥测、无自建服务器
+
+1. **本项目不运营任何后端服务器，不内置任何统计分析、广告推送、崩溃上报或第三方遥测 SDK。**
+2. 本软件不会主动收集、存储、上传或向任何第三方出售您的个人身份信息、真实位置、模拟坐标、收藏地点、应用列表或使用记录。
+
+## 二、权限与本地数据处理明细
+
+本软件在 `AndroidManifest.xml` 中申请及运行期接触的数据严格限制如下：
+
+| 权限 / 数据类别 | 实际用途 | 数据流向与风险提示 |
+| --- | --- | --- |
+| **模拟位置与前台服务 (`ACCESS_MOCK_LOCATION` / `FOREGROUND_SERVICE_SPECIAL_USE` / `POST_NOTIFICATIONS`)** | **仅用于**“独立模式”下向系统 `LocationManager` 测试接口分发调试坐标与展示运行状态通知 | 完全在设备本地运行，不上传任何位置数据；停止模拟后立即销毁测试 Provider |
+| **Root 权限调用（可选）** | 仅在用户选择“独立模式”且尚未在开发者选项授权时，执行标准命令 `appops set <pkg> android:mock_location allow` | 不修改系统分区、不读取其他应用数据、不收集任何信息 |
+| **网络访问 (`INTERNET`)** | **仅用于**在“地图选点”界面 (`MapPickerActivity`) 加载第三方地图瓦片图像 | 请求由您的设备直接发送至地图瓦片服务器（如 `tile.openstreetmap.org` 等）。**瓦片服务器能够获知您的公网 IP 地址、自定义 User-Agent 及您正在浏览的地图区域**，相关数据处理受对应地图服务商隐私政策约束。除地图选点外，本软件其余页面与 Hook 模块不发起任何网络请求。 |
+| **查询已安装应用 (`QUERY_ALL_PACKAGES`)** | 在“应用选择器”中列举设备上的应用名称、包名与图标，供用户勾选目标应用及过滤敏感排除清单 | **仅在设备本地内存中读取和展示**，不会保存完整应用清单，也不会上传至任何网络节点。 |
+| **剪贴板读取与写入** | 仅在用户主动点击“粘贴坐标”或“复制坐标”按钮时读写系统剪贴板文本 | 不会在后台监听或自动读取剪贴板，数据仅留在本地输入框或剪贴板中。 |
+| **本地配置与收藏地点** | 保存工作模式、模拟坐标、精度抖动、轨迹参数及用户选择的包名列表 | 全部保存于本地应用私有目录：独立模式主配置存储于仅本应用可读的 `mistcompass_standalone_config`（`MODE_PRIVATE`）。**特别提示：当设备激活 LSPosed 框架时，为便于跨进程（`system_server` / `com.android.phone`）读取增强模式配置，同步配置文件 `mistcompass_location_config` 会采用 `MODE_WORLD_READABLE`（全局可读）方式存放，设备上的其他应用在技术上可能读取到您设置的模拟坐标与目标包名列表。** |
+| **运行日志** | 在 Hook 命中或异常时调用 `XposedBridge.log` 输出诊断信息 | 仅写入本地 LSPosed 日志，**可能包含被作用应用的包名、UID 及当前模拟坐标**。您在公开提交 Issue 时，请务必自行检查并删除敏感信息。 |
+| **同意状态记录** | 记录首次启动是否已完成免责声明确认 | 仅保存在本地私有 `SharedPreferences`，包含布尔标志与同意时间戳，不关联任何设备指纹或账号。 |
+
+## 三、第三方服务说明
+
+当您主动打开“地图选点”界面时，您的设备会与第三方地图瓦片服务器直接通信。请您在使用前自行查阅 OpenStreetMap Foundation 等相应服务商的隐私政策。
+
+## 四、儿童隐私
+
+本软件不面向未满 18 周岁的未成年人提供服务，也不有意收集任何未成年人的信息。
+
+## 五、公开渠道信息提示
+
+当您在 GitHub Issues、讨论区或社交平台上传截图、配置文件或日志时，请自行遮挡您的位置坐标、常用地点名称、设备型号及个人账号信息。您主动公开的信息不在本项目方的控制范围内。
+
+## 六、政策更新与联系
+
+若未来版本引入任何新的权限或联网功能，本政策将同步更新并如实披露。如有隐私相关疑问，请通过 GitHub 仓库（`https://github.com/luo-5`）与维护者联系。
+
+---
+
+## English Summary (For Reference Only)
+
+This Software operates **no backend servers** and includes **no analytics, ads, crash reporting, or telemetry SDKs**. In Standalone Mode, `ACCESS_MOCK_LOCATION` / `FOREGROUND_SERVICE_SPECIAL_USE` (and optional local Root `appops` grant) are used solely to dispatch local test coordinates via Android's `LocationManager` TestProvider API. `INTERNET` is used solely in the Map Picker to fetch map tiles (tile servers can see your IP address and viewed map region). `QUERY_ALL_PACKAGES` is used locally to list apps. Clipboard is accessed only on explicit user button taps. Standalone configurations are saved privately (`MODE_PRIVATE`), while LSPosed Enhanced Mode syncs a `MODE_WORLD_READABLE` preference file so hooks in `system_server` can read it (meaning other local apps may technically read those preferences). Diagnostic logs are written locally via `XposedBridge.log` and may contain package names and coordinates—redact them before sharing publicly.

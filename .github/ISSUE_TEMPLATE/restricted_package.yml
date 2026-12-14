@@ -1,0 +1,30 @@
+name: 补充敏感应用排除清单 / Restricted Package Submission
+description: 建议将考勤、政务监管、网约车/外卖骑手、金融支付等敏感应用包名加入内置排除清单
+title: "[Compliance]: 补充排除包名 "
+labels: ["compliance"]
+body:
+  - type: input
+    id: pkg
+    attributes:
+      label: 应用包名（Package Name）
+      placeholder: com.example.sensitive
+    validations:
+      required: true
+  - type: dropdown
+    id: category
+    attributes:
+      label: 所属敏感类别
+      options:
+        - 考勤打卡与企业办公
+        - 政务服务 / 反诈 / 交管 / 司法监管
+        - 网约车 / 外卖 / 快递 / 跑腿骑手端
+        - 校园跑 / 校园打卡
+        - 银行与金融支付
+        - 其他合规高风险类别
+    validations:
+      required: true
+  - type: textarea
+    id: reason
+    attributes:
+      label: 补充说明与来源核实
+      description: 简要说明该应用的官方名称及包名来源

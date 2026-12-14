@@ -1,0 +1,28 @@
+name: Bug 反馈 / Bug Report
+description: 报告程序崩溃、界面显示异常或系统框架兼容问题
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **重要提示：** 本项目仅用于开发测试与合法研究。**我们不回答任何关于如何绕过特定应用检测、考勤打卡、风控或绕过内置敏感应用排除清单的问题，此类 Issue 将被直接关闭。** 提交日志与截图前，请自行删除真实坐标与个人敏感信息。
+  - type: textarea
+    id: description
+    attributes:
+      label: 问题描述
+      description: 清晰描述发生了什么异常
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: 设备与系统环境
+      description: 例如：Android 14 / LSPosed 1.9.3 / 本项目 v0.0.1
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤与脱敏日志
+      description: 贴入相关 LSPosed 日志或 logcat 片段（请务必脱敏）

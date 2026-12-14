@@ -1,0 +1,137 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingHorizontal="20dp"
+    android:paddingTop="20dp"
+    android:paddingBottom="16dp">
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="使用须知与免责声明"
+        android:textColor="@color/text_bright"
+        android:textSize="18sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:text="请仔细阅读以下条款，倒计时结束后输入“我同意”方可继续使用"
+        android:textColor="@color/sky_deep"
+        android:textSize="12sp" />
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="220dp"
+        android:layout_marginTop="12dp"
+        android:background="@drawable/bg_preview_box"
+        android:padding="12dp">
+
+        <TextView
+            android:id="@+id/tvConsentSummary"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:lineSpacingExtra="3dp"
+            android:text="1. 资格与性质：本软件为个人开源技术研究与开发调试工具（GPL-3.0-only），仅限年满 18 周岁且具备完全民事行为能力的用户在合法前提下使用。\n\n2. 严禁违法用途：严禁将本软件用于考勤/打卡/校园跑造假、网约车/外卖/快递刷单、干扰健康码或电子围栏/司法监管、规避无人机禁飞区、诈骗、赌博、洗钱、游戏外挂、跟踪监视他人或规避第三方风控与安全机制。因违法违规使用产生的一切民事、行政及刑事法律责任均由用户自行承担，与作者无关。\n\n3. 双模与内置限制：默认“独立模式”免 LSPosed、免重启，通过标准测试接口提供全局调试定位；可选“LSPosed 增强模式”内置敏感应用排除清单（涵盖常见考勤、政务监管、网约车与外卖骑手、金融支付等 20 项应用），在系统核心层强制放行真实位置。\n\n4. 安全与隐私提示：启用模拟期间请勿用于驾驶、户外或紧急救援；增强模式注入系统框架存在稳定性风险；无任何自建服务器或遥测，仅地图选点会直接请求第三方瓦片服务器（详见隐私政策）。"
+            android:textColor="@color/text_main"
+            android:textSize="12sp" />
+    </ScrollView>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/btnReadFullDisclaimer"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:paddingVertical="4dp"
+            android:paddingEnd="12dp"
+            android:text="《免责声明全文》"
+            android:textColor="@color/sky_deep"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/btnReadFullTerms"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:paddingVertical="4dp"
+            android:paddingEnd="12dp"
+            android:text="《用户协议》"
+            android:textColor="@color/sky_deep"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/btnReadFullPrivacy"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:paddingVertical="4dp"
+            android:text="《隐私政策》"
+            android:textColor="@color/sky_deep"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <com.google.android.material.textfield.TextInputLayout
+        android:id="@+id/tilConsentInput"
+        style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:hint="请阅读后在此输入：我同意"
+        app:boxStrokeColor="@color/sky_deep">
+
+        <com.google.android.material.textfield.TextInputEditText
+            android:id="@+id/etConsentInput"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:enabled="false"
+            android:imeOptions="actionDone"
+            android:inputType="text"
+            android:maxLines="1"
+            android:textSize="14sp" />
+    </com.google.android.material.textfield.TextInputLayout>
+
+    <TextView
+        android:id="@+id/tvConsentHint"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:text="本人已年满 18 周岁，已阅读并同意以上全部条款（违法后果自负）"
+        android:textColor="@color/text_muted"
+        android:textSize="11sp" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="14dp"
+        android:gravity="end"
+        android:orientation="horizontal">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnConsentExit"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="不同意并退出"
+            android:textColor="@color/sakura_deep" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnConsentConfirm"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:enabled="false"
+            android:text="请阅读（3）"
+            android:textColor="@color/selector_btn_primary_text"
+            app:backgroundTint="@color/selector_btn_primary_bg" />
+    </LinearLayout>
+</LinearLayout>

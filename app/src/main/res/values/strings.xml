@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">晨雾罗盘</string>
+    <string name="cd_about_button">关于与开源许可</string>
+    <string name="xposed_description">系统框架层 GNSS 位置调试与位置隐私保护模块，支持坐标系转换与路线仿真。</string>
+
+    <string name="status_prefs_ready_title">LSPosed 已激活</string>
+    <string name="status_prefs_ready_desc">LSPosed 模块运行正常。若首次安装，请在 LSPosed 勾选「系统框架」后重启一次。</string>
+    <string name="status_prefs_warn_title">LSPosed 未激活</string>
+    <string name="status_prefs_warn_desc">LSPosed 未激活：若无需按应用隔离，可在「位置」页直接选择「独立模式（免LSPosed）」运行；如需增强模式，请在 LSPosed 启用并勾选「系统框架」后重启。</string>
+    <string name="status_standalone_ready_title">独立模式 · 就绪</string>
+    <string name="status_standalone_running_title">独立模式 · 运行中</string>
+    <string name="status_standalone_desc">免 LSPosed、免重启运行。通过 Root 一键授权（或开发者选项选择本应用）提供标准调试位置服务。</string>
+
+    <string name="mode_standalone">独立模式(免LSPosed)</string>
+    <string name="mode_lsposed">LSPosed 增强</string>
+    <string name="hint_mode_standalone">独立模式：免 LSPosed 免重启，全局下发测试坐标（支持 Root 一键授权或开发者选项）</string>
+    <string name="hint_mode_lsposed">增强模式：需启用 LSPosed「系统框架」，支持按应用生效、排除清单与 Wi-Fi/基站隔离</string>
+    <string name="notice_standalone_apps_scope">当前为独立模式（全局调试定位）；按应用范围、敏感应用排除清单与 Wi-Fi/基站隐私隔离仅在「LSPosed 增强」模式下生效。</string>
+
+    <string name="section_basic">基础设置</string>
+    <string name="label_enable_mock">开启位置模拟</string>
+    <string name="label_global_mode">全部应用生效</string>
+    <string name="hint_target_packages">包名列表（逗号或换行分隔，如 com.example.app）</string>
+    <string name="helper_target_packages">仅对下方已选应用生效</string>
+    <string name="helper_global_mode_active">对所有第三方应用生效；关闭后仅对下方已选应用生效</string>
+    <string name="btn_select_apps">选择应用</string>
+
+    <string name="title_app_picker">选择应用</string>
+    <string name="hint_app_search">搜索应用名称或包名</string>
+    <string name="label_show_system_apps">显示系统应用</string>
+    <string name="label_selected_count">已选 %1$d 个</string>
+    <string name="btn_confirm">确定</string>
+    <string name="btn_cancel">取消</string>
+
+    <string name="section_coords">目标位置</string>
+    <string name="coord_gcj02">火星坐标 (国内)</string>
+    <string name="coord_wgs84">GPS 坐标 (国际)</string>
+    <string name="hint_latitude">纬度</string>
+    <string name="hint_longitude">经度</string>
+    <string name="btn_pick_on_map">地图选点</string>
+    <string name="btn_paste_coords">粘贴坐标</string>
+    <string name="label_favorites_section">常用地点</string>
+    <string name="btn_add_favorite">+ 收藏</string>
+    <string name="btn_manage_favorites">管理</string>
+    <string name="title_add_favorite">收藏位置</string>
+    <string name="hint_favorite_name">名称（如：公司 / 家里）</string>
+    <string name="title_manage_favorites">常用地点管理</string>
+    <string name="msg_favorites_empty">还没有收藏地点</string>
+    <string name="msg_favorite_added">已收藏：%1$s</string>
+    <string name="msg_favorite_applied">已使用：%1$s</string>
+    <string name="msg_favorite_deleted">已删除：%1$s</string>
+    <string name="action_apply">使用位置</string>
+    <string name="action_delete">删除</string>
+    <string name="action_close">关闭</string>
+
+    <string name="title_map_picker">地图选点</string>
+    <string name="tile_custom">自定义源</string>
+    <string name="tile_osm_wgs84">OSM地图</string>
+    <string name="btn_jump_coords">输坐标</string>
+    <string name="title_jump_coords">输入坐标</string>
+    <string name="hint_jump_coords">纬度, 经度（如 31.239663, 121.499763）</string>
+    <string name="btn_confirm_map_pick">使用此位置</string>
+
+    <string name="section_route">轨迹模拟</string>
+    <string name="label_enable_route">开启轨迹移动</string>
+    <string name="label_route_start">起点</string>
+    <string name="label_route_end">终点</string>
+    <string name="hint_route_lat">纬度</string>
+    <string name="hint_route_lng">经度</string>
+    <string name="btn_route_use_current">用当前点</string>
+    <string name="hint_route_speed">速度 (m/s)</string>
+    <string name="speed_preset_walk">步行</string>
+    <string name="speed_preset_bike">骑行</string>
+    <string name="speed_preset_drive">驾车</string>
+    <string name="label_route_loop_mode">循环方式</string>
+    <string name="route_loop_ping_pong">往返</string>
+    <string name="route_loop_once">单次</string>
+    <string name="route_loop_loop">循环</string>
+    <string name="btn_reset_route_timer">从起点重新开始</string>
+    <string name="msg_invalid_route_coords">起点或终点坐标不对</string>
+    <string name="msg_route_reset">已回到起点并重新开始</string>
+
+    <string name="preset_beijing">北京天安门</string>
+    <string name="preset_shanghai">上海陆家嘴</string>
+    <string name="preset_shenzhen">深圳市民中心</string>
+    <string name="preview_wgs84_prefix">实际 GPS 坐标 (WGS-84)</string>
+    <string name="preview_invalid">请输入正确的纬度 (-90~90) 和经度 (-180~180)</string>
+
+    <string name="section_multisource">位置隐私与参数微调</string>
+    <string name="label_block_wifi">Wi-Fi 位置隐私隔离</string>
+    <string name="label_block_cell">基站位置隐私隔离</string>
+    <string name="label_strip_mock">保持原生 Location 对象标记</string>
+    <string name="hint_accuracy_min">最小精度(m)</string>
+    <string name="hint_accuracy_max">最大精度(m)</string>
+    <string name="hint_jitter_meters">随机抖动(m)</string>
+
+    <string name="btn_save">保存生效</string>
+    <string name="msg_save_success">已保存，1 秒内生效</string>
+    <string name="msg_save_fail">保存失败，请检查模块权限</string>
+    <string name="msg_invalid_coords">坐标格式不对，请检查</string>
+    <string name="msg_invalid_packages">请至少选择一个应用</string>
+    <string name="msg_clipboard_empty">剪贴板里没有找到坐标</string>
+    <string name="msg_clipboard_parsed">已填入剪贴板坐标</string>
+</resources>

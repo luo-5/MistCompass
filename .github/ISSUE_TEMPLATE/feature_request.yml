@@ -1,0 +1,16 @@
+name: 功能建议 / Feature Request
+description: 提出合法、中性的调试功能或界面体验改进建议
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **重要提示：** 不受理任何针对特定商业应用的风控对抗、打卡适配或移除内置敏感应用排除清单的请求，此类 Issue 将被直接关闭。
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 建议内容与使用场景
+      description: 说明希望增加什么功能以及合理的开发调试/隐私研究场景
+    validations:
+      required: true

@@ -1,0 +1,768 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<meta name="referrer" content="no-referrer" />
+<title>地图选点</title>
+<style>
+  * {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+  }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #f0fdfa;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", Roboto, sans-serif;
+    user-select: none;
+  }
+  #mapCanvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+    display: block;
+  }
+  .crosshair {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 0;
+    height: 0;
+    pointer-events: none;
+    z-index: 10;
+  }
+  .pulse-ring {
+    position: absolute;
+    left: -20px;
+    top: -20px;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: rgba(20, 184, 166, 0.35);
+    border: 1.5px solid #0f766e;
+    animation: pulseGlow 2.4s ease-out infinite;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .pulse-ring {
+      animation: none;
+      opacity: 0.35;
+    }
+  }
+  @keyframes pulseGlow {
+    0% { transform: scale(0.4); opacity: 0.9; }
+    70% { transform: scale(1.6); opacity: 0.15; }
+    100% { transform: scale(2.2); opacity: 0; }
+  }
+  .crosshair-dot {
+    position: absolute;
+    left: -5px;
+    top: -5px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #ffffff;
+    border: 2.5px solid #0f766e;
+    box-shadow: 0 0 8px rgba(15, 118, 110, 0.55);
+  }
+  .pin {
+    position: absolute;
+    left: -18px;
+    top: -42px;
+    width: 36px;
+    height: 42px;
+    filter: drop-shadow(0 4px 8px rgba(15, 118, 110, 0.32));
+    transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  .crosshair.dragging .pin {
+    transform: translateY(-8px) scale(1.12);
+  }
+  .city-bar {
+    position: absolute;
+    top: 92px;
+    left: 12px;
+    right: 12px;
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: 6px;
+    z-index: 20;
+    pointer-events: none;
+    scrollbar-width: none;
+  }
+  .city-bar::-webkit-scrollbar {
+    display: none;
+  }
+  .city-btn {
+    pointer-events: auto;
+    border: 1.2px solid rgba(20, 184, 166, 0.55);
+    background: rgba(255, 255, 255, 0.90);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    color: #115e59;
+    border-radius: 16px;
+    min-block-size: 32px;
+    padding: 5px 12px;
+    font-size: 12px;
+    font-weight: 700;
+    box-shadow: 0 2px 8px rgba(15, 118, 110, 0.12);
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .city-btn:active {
+    background: #ccfbf1;
+    color: #0f766e;
+    transform: scale(0.96);
+  }
+  :where(button):focus-visible {
+    outline: 2.5px solid #0f766e;
+    outline-offset: 2px;
+  }
+  .tile-retry-pill {
+    position: absolute;
+    top: 136px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 25;
+    border: 1.2px solid rgba(15, 118, 110, 0.45);
+    background: rgba(255, 255, 255, 0.94);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    color: #0f766e;
+    border-radius: 18px;
+    min-block-size: 34px;
+    padding: 6px 14px;
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+    box-shadow: 0 4px 12px rgba(15, 118, 110, 0.16);
+  }
+  .tile-retry-pill:active {
+    background: #ccfbf1;
+  }
+  .tile-retry-pill[hidden] {
+    display: none;
+  }
+  .zoom-controls {
+    position: absolute;
+    right: 14px;
+    bottom: 204px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    z-index: 25;
+  }
+  .zoom-btn {
+    min-inline-size: 40px;
+    min-block-size: 40px;
+    border-radius: 12px;
+    border: 1.2px solid rgba(20, 184, 166, 0.55);
+    background: rgba(255, 255, 255, 0.92);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    color: #0f766e;
+    font-size: 20px;
+    font-weight: 700;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 3px 10px rgba(15, 118, 110, 0.16);
+  }
+  .zoom-btn:active {
+    background: #ccfbf1;
+  }
+  @media (pointer: coarse) {
+    .zoom-btn {
+      min-inline-size: 44px;
+      min-block-size: 44px;
+    }
+    .tile-retry-pill {
+      min-block-size: 40px;
+    }
+  }
+  .zoom-badge {
+    position: absolute;
+    left: 14px;
+    bottom: 212px;
+    z-index: 25;
+    background: rgba(255, 255, 255, 0.92);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border: 1px solid rgba(20, 184, 166, 0.42);
+    color: #115e59;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 4px 9px;
+    border-radius: 10px;
+    pointer-events: none;
+    box-shadow: 0 2px 8px rgba(15, 118, 110, 0.12);
+  }
+  .attribution-badge {
+    position: absolute;
+    left: 14px;
+    bottom: 184px;
+    z-index: 25;
+    background: rgba(255, 255, 255, 0.90);
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    color: #475569;
+    font-size: 10px;
+    padding: 2px 8px;
+    border-radius: 8px;
+    pointer-events: none;
+  }
+</style>
+</head>
+<body>
+<canvas id="mapCanvas"></canvas>
+
+<div class="crosshair" id="crosshair" aria-hidden="true">
+  <div class="pulse-ring"></div>
+  <div class="crosshair-dot"></div>
+  <svg class="pin" viewBox="0 0 32 38">
+    <defs>
+      <linearGradient id="pinGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#0f766e"/>
+        <stop offset="100%" stop-color="#14b8a6"/>
+      </linearGradient>
+    </defs>
+    <path d="M16 1C8.82 1 3 6.82 3 14c0 9.75 13 23 13 23s13-13.25 13-23C29 6.82 23.18 1 16 1z" fill="url(#pinGrad)" stroke="#FFFFFF" stroke-width="2"/>
+    <circle cx="16" cy="14" r="5" fill="#FFFFFF"/>
+    <circle cx="16" cy="14" r="2.5" fill="#0f766e"/>
+  </svg>
+</div>
+
+<div class="city-bar" role="region" aria-label="快捷城市跳转">
+  <button type="button" class="city-btn" onclick="jumpCity(39.908823, 116.397470)">北京</button>
+  <button type="button" class="city-btn" onclick="jumpCity(31.239663, 121.499763)">上海</button>
+  <button type="button" class="city-btn" onclick="jumpCity(23.129112, 113.264385)">广州</button>
+  <button type="button" class="city-btn" onclick="jumpCity(22.543527, 114.057939)">深圳</button>
+  <button type="button" class="city-btn" onclick="jumpCity(30.657427, 104.065841)">成都</button>
+  <button type="button" class="city-btn" onclick="jumpCity(30.274085, 120.155070)">杭州</button>
+</div>
+
+<button type="button" class="tile-retry-pill" id="tileRetryPill" aria-live="polite" hidden onclick="retryFailedTiles()">底图加载失败 · 点击重试</button>
+
+<div class="zoom-controls">
+  <button type="button" class="zoom-btn" aria-label="放大地图" onclick="changeZoom(1)">+</button>
+  <button type="button" class="zoom-btn" aria-label="缩小地图" onclick="changeZoom(-1)">−</button>
+</div>
+
+<div class="zoom-badge" id="zoomBadge">Z15 · OSM</div>
+<div class="attribution-badge" id="attributionBadge">© OpenStreetMap contributors (ODbL)</div>
+
+<script>
+(function() {
+  const TILE_SIZE = 256;
+  const MIN_ZOOM = 3;
+  const MAX_ZOOM = 18;
+  const PI = Math.PI;
+  const A = 6378245.0;
+  const EE = 0.00669342162296594323;
+
+  function outOfChina(lat, lng) {
+    return lng < 72.004 || lng > 137.8347 || lat < 0.8293 || lat > 55.8271;
+  }
+
+  function transformLat(x, y) {
+    let ret = -100.0 + 2.0 * x + 3.0 * y + 0.2 * y * y + 0.1 * x * y + 0.2 * Math.sqrt(Math.abs(x));
+    ret += (20.0 * Math.sin(6.0 * x * PI) + 20.0 * Math.sin(2.0 * x * PI)) * 2.0 / 3.0;
+    ret += (20.0 * Math.sin(y * PI) + 40.0 * Math.sin(y / 3.0 * PI)) * 2.0 / 3.0;
+    ret += (160.0 * Math.sin(y / 12.0 * PI) + 320.0 * Math.sin(y * PI / 30.0)) * 2.0 / 3.0;
+    return ret;
+  }
+
+  function transformLng(x, y) {
+    let ret = 300.0 + x + 2.0 * y + 0.1 * x * x + 0.1 * x * y + 0.1 * Math.sqrt(Math.abs(x));
+    ret += (20.0 * Math.sin(6.0 * x * PI) + 20.0 * Math.sin(2.0 * x * PI)) * 2.0 / 3.0;
+    ret += (20.0 * Math.sin(x * PI) + 40.0 * Math.sin(x / 3.0 * PI)) * 2.0 / 3.0;
+    ret += (150.0 * Math.sin(x / 12.0 * PI) + 300.0 * Math.sin(x / 30.0 * PI)) * 2.0 / 3.0;
+    return ret;
+  }
+
+  function delta(lat, lng) {
+    let dLat = transformLat(lng - 105.0, lat - 35.0);
+    let dLng = transformLng(lng - 105.0, lat - 35.0);
+    const radLat = lat / 180.0 * PI;
+    let magic = Math.sin(radLat);
+    magic = 1.0 - EE * magic * magic;
+    const sqrtMagic = Math.sqrt(magic);
+    dLat = (dLat * 180.0) / ((A * (1.0 - EE)) / (magic * sqrtMagic) * PI);
+    dLng = (dLng * 180.0) / (A / sqrtMagic * Math.cos(radLat) * PI);
+    return [dLat, dLng];
+  }
+
+  function wgs84ToGcj02(lat, lng) {
+    if (outOfChina(lat, lng)) return [lat, lng];
+    const [dLat, dLng] = delta(lat, lng);
+    return [lat + dLat, lng + dLng];
+  }
+
+  function gcj02ToWgs84(gcjLat, gcjLng) {
+    if (outOfChina(gcjLat, gcjLng)) return [gcjLat, gcjLng];
+    let wLat = gcjLat;
+    let wLng = gcjLng;
+    for (let i = 0; i < 15; i++) {
+      const [pLat, pLng] = wgs84ToGcj02(wLat, wLng);
+      const errLat = pLat - gcjLat;
+      const errLng = pLng - gcjLng;
+      wLat -= errLat;
+      wLng -= errLng;
+      if (Math.abs(errLat) < 1e-8 && Math.abs(errLng) < 1e-8) break;
+    }
+    return [wLat, wLng];
+  }
+
+  function clampLat(lat) {
+    return Math.max(-85.05112878, Math.min(85.05112878, lat));
+  }
+
+  function wrapLng(lng) {
+    let x = ((lng + 180) % 360 + 360) % 360 - 180;
+    return x;
+  }
+
+  function latLngToWorldPx(lat, lng, zoom) {
+    const clampedLat = clampLat(lat);
+    const scale = TILE_SIZE * Math.pow(2, zoom);
+    const x = (lng + 180.0) / 360.0 * scale;
+    const sinLat = Math.sin(clampedLat * PI / 180.0);
+    const y = (0.5 - Math.log((1 + sinLat) / (1 - sinLat)) / (4 * PI)) * scale;
+    return [x, y];
+  }
+
+  function worldPxToLatLng(wx, wy, zoom) {
+    const scale = TILE_SIZE * Math.pow(2, zoom);
+    const lng = wrapLng(wx / scale * 360.0 - 180.0);
+    const n = PI - 2.0 * PI * wy / scale;
+    const lat = clampLat(180.0 / PI * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n))));
+    return [lat, lng];
+  }
+
+  const canvas = document.getElementById('mapCanvas');
+  const ctx = canvas.getContext('2d');
+  const crosshair = document.getElementById('crosshair');
+  const zoomBadge = document.getElementById('zoomBadge');
+  const attributionBadge = document.getElementById('attributionBadge');
+  const tileRetryPill = document.getElementById('tileRetryPill');
+
+  let tileLayer = 'osm'; // 'osm' (WGS84, default) | 'custom'
+  let customTemplate = '';
+  let customCrs = 'WGS84';
+  let centerLat = 31.239663;
+  let centerLng = 121.499763;
+  let zoom = 15;
+  let viewWidth = 0;
+  let viewHeight = 0;
+  let dpr = 1;
+  let rafPending = false;
+
+  // Trajectory counterpart endpoint preview
+  let counterpart = null; // { lat, lng, crs: 'GCJ02'|'WGS84', isStart: boolean }
+
+  const tileCache = new Map();
+  const MAX_CACHE = 260;
+
+  function currentTileCrs() {
+    if (tileLayer === 'custom') {
+      return customCrs === 'GCJ02' ? 'GCJ02' : 'WGS84';
+    }
+    return 'WGS84';
+  }
+
+  function getTileUrl(mode, z, x, y) {
+    if (mode === 'custom' && customTemplate) {
+      const sub = ((x + y) % 4 + 4) % 4 + 1;
+      return customTemplate
+        .replace(/\{z\}/g, String(z))
+        .replace(/\{x\}/g, String(x))
+        .replace(/\{y\}/g, String(y))
+        .replace(/\{s\}/g, String(sub));
+    }
+    return `https://tile.openstreetmap.org/${z}/${x}/${y}.png`;
+  }
+
+  function getTile(mode, z, x, y) {
+    const key = `${mode}/${z}/${x}/${y}`;
+    const cached = tileCache.get(key);
+    if (cached) {
+      tileCache.delete(key);
+      tileCache.set(key, cached);
+      return cached;
+    }
+    const entry = { img: new Image(), loaded: false, error: false, retries: 0 };
+    entry.img.onload = () => {
+      entry.loaded = true;
+      entry.error = false;
+      scheduleRender();
+    };
+    entry.img.onerror = () => {
+      if (entry.retries < 1) {
+        entry.retries += 1;
+        setTimeout(() => {
+          if (tileCache.get(key) === entry && !entry.loaded) {
+            const baseUrl = getTileUrl(mode, z, x, y);
+            const sep = baseUrl.includes('?') ? '&' : '?';
+            entry.img.src = `${baseUrl}${sep}_r=${entry.retries}`;
+          }
+        }, 1200);
+      } else {
+        entry.error = true;
+        scheduleRender();
+      }
+    };
+    entry.img.src = getTileUrl(mode, z, x, y);
+
+    if (tileCache.size >= MAX_CACHE) {
+      const oldestKey = tileCache.keys().next().value;
+      tileCache.delete(oldestKey);
+    }
+    tileCache.set(key, entry);
+    return entry;
+  }
+
+  function notifyAndroid() {
+    if (window.AndroidBridge && typeof window.AndroidBridge.onCenterChanged === 'function') {
+      window.AndroidBridge.onCenterChanged(centerLat, centerLng, currentTileCrs());
+    }
+  }
+
+  function updateBadge() {
+    const label = tileLayer === 'custom' ? `自定义(${currentTileCrs()})` : 'OSM';
+    zoomBadge.textContent = `Z${zoom} · ${label}`;
+    attributionBadge.textContent = tileLayer === 'custom'
+      ? '自定义瓦片源'
+      : '© OpenStreetMap contributors (ODbL)';
+  }
+
+  function scheduleRender() {
+    if (rafPending) return;
+    rafPending = true;
+    requestAnimationFrame(render);
+  }
+
+  function render() {
+    rafPending = false;
+    if (viewWidth <= 0 || viewHeight <= 0) return;
+
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = '#ecfeff';
+    ctx.fillRect(0, 0, viewWidth, viewHeight);
+
+    const [cx, cy] = latLngToWorldPx(centerLat, centerLng, zoom);
+    const topLeftX = cx - viewWidth / 2;
+    const topLeftY = cy - viewHeight / 2;
+
+    const maxTileIdx = Math.pow(2, zoom);
+    const startTileX = Math.floor(topLeftX / TILE_SIZE);
+    const endTileX = Math.floor((topLeftX + viewWidth) / TILE_SIZE);
+    const startTileY = Math.max(0, Math.floor(topLeftY / TILE_SIZE));
+    const endTileY = Math.min(maxTileIdx - 1, Math.floor((topLeftY + viewHeight) / TILE_SIZE));
+
+    let failedVisibleCount = 0;
+
+    for (let ty = startTileY; ty <= endTileY; ty++) {
+      for (let tx = startTileX; tx <= endTileX; tx++) {
+        const wrappedX = ((tx % maxTileIdx) + maxTileIdx) % maxTileIdx;
+        const screenX = Math.round(tx * TILE_SIZE - topLeftX);
+        const screenY = Math.round(ty * TILE_SIZE - topLeftY);
+
+        const entry = getTile(tileLayer, zoom, wrappedX, ty);
+        if (entry.loaded && entry.img.naturalWidth > 0) {
+          ctx.drawImage(entry.img, screenX, screenY, TILE_SIZE, TILE_SIZE);
+        } else {
+          ctx.fillStyle = '#f0fdfa';
+          ctx.fillRect(screenX, screenY, TILE_SIZE, TILE_SIZE);
+          ctx.strokeStyle = 'rgba(20, 184, 166, 0.16)';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(screenX + 0.5, screenY + 0.5, TILE_SIZE - 1, TILE_SIZE - 1);
+          // 柔和网格辅助线，替代干扰阅读的重复文字
+          ctx.beginPath();
+          ctx.moveTo(screenX + TILE_SIZE / 2, screenY);
+          ctx.lineTo(screenX + TILE_SIZE / 2, screenY + TILE_SIZE);
+          ctx.moveTo(screenX, screenY + TILE_SIZE / 2);
+          ctx.lineTo(screenX + TILE_SIZE, screenY + TILE_SIZE / 2);
+          ctx.strokeStyle = 'rgba(20, 184, 166, 0.08)';
+          ctx.stroke();
+          if (entry.error) {
+            failedVisibleCount += 1;
+          }
+        }
+      }
+    }
+
+    if (tileRetryPill) {
+      tileRetryPill.hidden = (failedVisibleCount === 0);
+    }
+
+    // Draw route counterpart line and badge if active
+    if (counterpart && Number.isFinite(counterpart.lat) && Number.isFinite(counterpart.lng)) {
+      let cpLat = counterpart.lat;
+      let cpLng = counterpart.lng;
+      const curCrs = currentTileCrs();
+
+      if (counterpart.crs !== curCrs) {
+        if (counterpart.crs === 'WGS84' && curCrs === 'GCJ02') {
+          const [gL, gG] = wgs84ToGcj02(cpLat, cpLng);
+          cpLat = gL;
+          cpLng = gG;
+        } else if (counterpart.crs === 'GCJ02' && curCrs === 'WGS84') {
+          const [wL, wG] = gcj02ToWgs84(cpLat, cpLng);
+          cpLat = wL;
+          cpLng = wG;
+        }
+      }
+
+      const [cwx, cwy] = latLngToWorldPx(cpLat, cpLng, zoom);
+      const destX = cwx - topLeftX;
+      const destY = cwy - topLeftY;
+      const midX = viewWidth / 2;
+      const midY = viewHeight / 2;
+
+      ctx.save();
+      // Dashed connection line
+      ctx.beginPath();
+      ctx.setLineDash([8, 6]);
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 3.5;
+      ctx.moveTo(midX, midY);
+      ctx.lineTo(destX, destY);
+      ctx.stroke();
+
+      // Counterpart node marker
+      ctx.beginPath();
+      ctx.arc(destX, destY, 14, 0, Math.PI * 2);
+      ctx.fillStyle = counterpart.isStart ? '#0284c7' : '#e11d48';
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 12px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(counterpart.isStart ? 'S' : 'E', destX, destY);
+      ctx.restore();
+    }
+  }
+
+  function resize() {
+    const rect = canvas.getBoundingClientRect();
+    viewWidth = rect.width || window.innerWidth;
+    viewHeight = rect.height || window.innerHeight;
+    dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.round(viewWidth * dpr);
+    canvas.height = Math.round(viewHeight * dpr);
+    scheduleRender();
+  }
+
+  window.addEventListener('resize', resize);
+
+  window.setCenterFromAndroid = function(lat, lng, coordSystem) {
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+    const crs = coordSystem === 'WGS84' ? 'WGS84' : 'GCJ02';
+    const targetCrs = currentTileCrs();
+    if (crs === targetCrs) {
+      centerLat = clampLat(lat);
+      centerLng = wrapLng(lng);
+    } else if (crs === 'WGS84' && targetCrs === 'GCJ02') {
+      const [gLat, gLng] = wgs84ToGcj02(lat, lng);
+      centerLat = clampLat(gLat);
+      centerLng = wrapLng(gLng);
+    } else {
+      const [wLat, wLng] = gcj02ToWgs84(lat, lng);
+      centerLat = clampLat(wLat);
+      centerLng = wrapLng(wLng);
+    }
+    scheduleRender();
+    notifyAndroid();
+  };
+
+  window.setRouteCounterpart = function(lat, lng, coordSystem, isStart) {
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+      counterpart = null;
+    } else {
+      counterpart = {
+        lat: lat,
+        lng: lng,
+        crs: coordSystem === 'WGS84' ? 'WGS84' : 'GCJ02',
+        isStart: !!isStart
+      };
+    }
+    scheduleRender();
+  };
+
+  window.setCustomTileTemplate = function(templateUrl, crs) {
+    customTemplate = (typeof templateUrl === 'string') ? templateUrl.trim() : '';
+    customCrs = (crs === 'GCJ02') ? 'GCJ02' : 'WGS84';
+    if (!customTemplate && tileLayer === 'custom') {
+      window.setTileLayer('osm');
+    } else if (tileLayer === 'custom') {
+      tileCache.clear();
+      updateBadge();
+      scheduleRender();
+    }
+  };
+
+  window.setTileLayer = function(mode) {
+    const wantCustom = (mode === 'custom' && !!customTemplate);
+    const newMode = wantCustom ? 'custom' : 'osm';
+    const oldCrs = currentTileCrs();
+    tileLayer = newMode;
+    const newCrs = currentTileCrs();
+    if (oldCrs !== newCrs) {
+      if (oldCrs === 'GCJ02' && newCrs === 'WGS84') {
+        const [wLat, wLng] = gcj02ToWgs84(centerLat, centerLng);
+        centerLat = clampLat(wLat);
+        centerLng = wrapLng(wLng);
+      } else {
+        const [gLat, gLng] = wgs84ToGcj02(centerLat, centerLng);
+        centerLat = clampLat(gLat);
+        centerLng = wrapLng(gLng);
+      }
+    }
+    updateBadge();
+    scheduleRender();
+    notifyAndroid();
+  };
+
+  window.jumpCity = function(gcjLat, gcjLng) {
+    window.setCenterFromAndroid(gcjLat, gcjLng, 'GCJ02');
+    if (zoom < 14) {
+      zoom = 15;
+      updateBadge();
+    }
+    scheduleRender();
+  };
+
+  window.changeZoom = function(deltaZ) {
+    const nextZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoom + deltaZ));
+    if (nextZoom !== zoom) {
+      zoom = nextZoom;
+      updateBadge();
+      scheduleRender();
+    }
+  };
+
+  window.retryFailedTiles = function() {
+    for (const [key, entry] of tileCache.entries()) {
+      if (entry.error || !entry.loaded) {
+        tileCache.delete(key);
+      }
+    }
+    if (tileRetryPill) {
+      tileRetryPill.hidden = true;
+    }
+    scheduleRender();
+  };
+
+  function panByScreenDelta(dx, dy) {
+    const [cx, cy] = latLngToWorldPx(centerLat, centerLng, zoom);
+    const scale = TILE_SIZE * Math.pow(2, zoom);
+    const nextX = cx - dx;
+    const nextY = Math.max(0, Math.min(scale, cy - dy));
+    const [lat, lng] = worldPxToLatLng(nextX, nextY, zoom);
+    centerLat = lat;
+    centerLng = lng;
+    scheduleRender();
+    notifyAndroid();
+  }
+
+  function centerOnCanvasOffset(offsetX, offsetY) {
+    const dx = viewWidth / 2 - offsetX;
+    const dy = viewHeight / 2 - offsetY;
+    panByScreenDelta(dx, dy);
+  }
+
+  let dragging = false;
+  let lastX = 0;
+  let lastY = 0;
+  let downX = 0;
+  let downY = 0;
+  let movedDistance = 0;
+  let pinchDist = 0;
+
+  canvas.addEventListener('pointerdown', (e) => {
+    dragging = true;
+    crosshair.classList.add('dragging');
+    lastX = e.clientX;
+    lastY = e.clientY;
+    downX = e.clientX;
+    downY = e.clientY;
+    movedDistance = 0;
+    if (canvas.setPointerCapture) {
+      try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+    }
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    if (!dragging) return;
+    const dx = e.clientX - lastX;
+    const dy = e.clientY - lastY;
+    lastX = e.clientX;
+    lastY = e.clientY;
+    movedDistance += Math.hypot(dx, dy);
+    if (Math.abs(dx) > 0.2 || Math.abs(dy) > 0.2) {
+      panByScreenDelta(dx, dy);
+    }
+  });
+
+  function finishPointer(e) {
+    if (!dragging) return;
+    dragging = false;
+    crosshair.classList.remove('dragging');
+    if (movedDistance < 6 && e && Number.isFinite(e.clientX)) {
+      const rect = canvas.getBoundingClientRect();
+      centerOnCanvasOffset(e.clientX - rect.left, e.clientY - rect.top);
+    }
+  }
+
+  canvas.addEventListener('pointerup', finishPointer);
+  canvas.addEventListener('pointercancel', () => {
+    dragging = false;
+    crosshair.classList.remove('dragging');
+  });
+
+  canvas.addEventListener('touchstart', (e) => {
+    if (e.touches.length === 2) {
+      dragging = false;
+      crosshair.classList.remove('dragging');
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      pinchDist = Math.hypot(dx, dy);
+    }
+  }, { passive: true });
+
+  canvas.addEventListener('touchmove', (e) => {
+    if (e.touches.length === 2 && pinchDist > 0) {
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      const newDist = Math.hypot(dx, dy);
+      if (newDist > pinchDist * 1.35) {
+        pinchDist = newDist;
+        window.changeZoom(1);
+      } else if (newDist < pinchDist * 0.72) {
+        pinchDist = newDist;
+        window.changeZoom(-1);
+      }
+    }
+  }, { passive: true });
+
+  canvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    window.changeZoom(e.deltaY < 0 ? 1 : -1);
+  }, { passive: false });
+
+  resize();
+  updateBadge();
+  notifyAndroid();
+})();
+</script>
+</body>
+</html>

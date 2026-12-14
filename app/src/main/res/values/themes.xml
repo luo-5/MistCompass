@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.MistCompass" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/sky_deep</item>
+        <item name="colorOnPrimary">@color/text_on_primary</item>
+        <item name="colorPrimaryContainer">@color/sky_soft_bg</item>
+        <item name="colorOnPrimaryContainer">@color/sky_dark</item>
+        <item name="colorSecondary">@color/sky_primary</item>
+        <item name="colorOnSecondary">@color/text_on_primary</item>
+        <item name="colorSecondaryContainer">@color/sky_soft_bg</item>
+        <item name="colorOnSecondaryContainer">@color/sky_dark</item>
+        <item name="colorSurface">@color/glass_card_bg</item>
+        <item name="colorOnSurface">@color/text_bright</item>
+        <item name="colorSurfaceVariant">@color/sky_soft_bg</item>
+        <item name="colorOnSurfaceVariant">@color/text_secondary</item>
+        <item name="colorSurfaceContainer">@color/glass_card_bg_solid</item>
+        <item name="colorSurfaceContainerHighest">@color/sky_soft_bg</item>
+        <item name="colorOutline">@color/sky_border</item>
+        <item name="colorOutlineVariant">@color/sky_track_bg</item>
+
+        <!-- 晴空浅色磨砂状态栏与导航栏：高对比深色图标 -->
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+
+        <item name="bottomSheetDialogTheme">@style/Theme.MistCompass.BottomSheetDialog</item>
+    </style>
+
+    <style name="Widget.MistCompass.BottomNavIndicator" parent="Widget.Material3.BottomNavigationView.ActiveIndicator">
+        <item name="android:color">@color/sky_soft_bg</item>
+    </style>
+
+    <style name="Theme.MistCompass.BottomSheetDialog" parent="ThemeOverlay.Material3.BottomSheetDialog">
+        <item name="bottomSheetStyle">@style/Widget.MistCompass.BottomSheet</item>
+    </style>
+
+    <style name="Widget.MistCompass.BottomSheet" parent="Widget.Material3.BottomSheet">
+        <item name="android:background">@android:color/transparent</item>
+        <item name="shapeAppearance">@style/ShapeAppearance.MistCompass.BottomSheet</item>
+    </style>
+
+    <style name="ShapeAppearance.MistCompass.BottomSheet" parent="ShapeAppearance.Material3.Corner.None">
+        <item name="cornerSizeTopLeft">24dp</item>
+        <item name="cornerSizeTopRight">24dp</item>
+    </style>
+</resources>
