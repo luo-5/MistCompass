@@ -19,23 +19,58 @@ object RootShellHelper {
         if (packageName.isBlank() || !packageName.matches(Regex("^[a-zA-Z0-9._]+$"))) {
             return false
         }
+        var process: java.lang.Process? = null
+        var drainThread: Thread? = null
         return try {
-            val process = ProcessBuilder(
+            process = ProcessBuilder(
                 "su",
                 "-c",
                 "appops set $packageName android:mock_location allow"
             )
                 .redirectErrorStream(true)
                 .start()
-            val finished = process.waitFor(3, TimeUnit.SECONDS)
+            val p = process
+            drainThread = Thread {
+                try {
+                    p.inputStream.use { input ->
+                        val buf = ByteArray(1024)
+                        while (input.read(buf) != -1) {
+                            // discard output to prevent pipe buffer deadlock
+                        }
+                    }
+                } catch (_: Throwable) {
+                }
+            }.apply {
+                isDaemon = true
+                start()
+            }
+            val finished = p.waitFor(3, TimeUnit.SECONDS)
             if (!finished) {
-                process.destroyForcibly()
+                p.destroyForcibly()
                 false
             } else {
-                process.exitValue() == 0
+                drainThread.join(200)
+                p.exitValue() == 0
             }
         } catch (_: Throwable) {
+            process?.destroyForcibly()
             false
+        } finally {
+            try {
+                process?.inputStream?.close()
+            } catch (_: Throwable) {
+            }
+            try {
+                process?.outputStream?.close()
+            } catch (_: Throwable) {
+            }
+            try {
+                process?.errorStream?.close()
+            } catch (_: Throwable) {
+            }
+            if (process?.isAlive == true) {
+                process.destroyForcibly()
+            }
         }
     }
 
