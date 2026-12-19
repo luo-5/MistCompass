@@ -43,6 +43,9 @@ object FavoriteLocationStore {
         lng: Double,
         coordSystem: ConfigManager.CoordSystem
     ): FavoriteLocation {
+        require(io.github.luo5.mistcompass.util.CoordinateConverter.isValidCoordinate(lat, lng)) {
+            "Invalid favorite coordinate: ($lat, $lng)"
+        }
         val cleanName = name.trim().ifEmpty { "未命名地点" }
         val item = FavoriteLocation(
             id = UUID.randomUUID().toString(),
@@ -66,14 +69,21 @@ object FavoriteLocationStore {
     private fun saveList(context: Context, items: List<FavoriteLocation>) {
         val array = JSONArray()
         for (item in items) {
-            val obj = JSONObject()
-                .put("id", item.id)
-                .put("name", item.name)
-                .put("lat", item.lat)
-                .put("lng", item.lng)
-                .put("coordSystem", item.coordSystem.name)
-                .put("createdAt", item.createdAt)
-            array.put(obj)
+            if (!io.github.luo5.mistcompass.util.CoordinateConverter.isValidCoordinate(item.lat, item.lng)) {
+                continue
+            }
+            try {
+                val obj = JSONObject()
+                    .put("id", item.id)
+                    .put("name", item.name)
+                    .put("lat", item.lat)
+                    .put("lng", item.lng)
+                    .put("coordSystem", item.coordSystem.name)
+                    .put("createdAt", item.createdAt)
+                array.put(obj)
+            } catch (_: Throwable) {
+                continue
+            }
         }
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()

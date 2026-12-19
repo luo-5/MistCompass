@@ -60,7 +60,11 @@ object ConfigManager {
     private const val KEY_ROUTE_SPEED_MPS = "route_speed_mps"
     private const val KEY_ROUTE_LOOP_MODE = "route_loop_mode"
     private const val KEY_ROUTE_START_TIME_MS = "route_start_time_ms"
+    private const val KEY_ROUTE_START_ELAPSED_MS = "route_start_elapsed_ms"
     private const val KEY_UPDATED_AT = "updated_at"
+    private const val KEY_CONFIG_VERSION = "config_version"
+    private const val MAX_TARGET_PACKAGES = 200
+    private val PACKAGE_NAME_REGEX = Regex("""^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)+$""")
 
     private const val PRIVATE_PREFS_NAME = "mistcompass_standalone_config"
 
@@ -103,7 +107,9 @@ object ConfigManager {
         val routeSpeedMps: Float = 1.4f,
         val routeLoopMode: RouteLoopMode = RouteLoopMode.PING_PONG,
         val routeStartTimeMs: Long = 0L,
-        val updatedAt: Long = 0L
+        val routeStartElapsedMs: Long = 0L,
+        val updatedAt: Long = 0L,
+        val configVersion: Long = 0L
     ) {
         fun isCoordinateReady(): Boolean {
             return CoordinateConverter.isValidCoordinate(wgs84Lat, wgs84Lng)
@@ -120,43 +126,86 @@ object ConfigManager {
     fun parseTargetPackages(raw: String): Set<String> {
         return raw.split(',', ';', '\n', '\r', ' ', '\t')
             .map { it.trim() }
-            .filter { it.isNotEmpty() }
+            .filter { it.isNotEmpty() && PACKAGE_NAME_REGEX.matches(it) }
+            .distinct()
+            .take(MAX_TARGET_PACKAGES)
             .toSet()
     }
 
+    private fun safeFiniteDouble(value: Double, fallback: Double): Double =
+        if (value.isFinite()) value else fallback
+
+    private fun safeFiniteFloat(value: Float, fallback: Float): Float =
+        if (value.isFinite()) value else fallback
+
     fun normalizeConfig(config: MockConfig): MockConfig {
-        val accMin = config.accuracyMinMeters.coerceIn(1.0f, 500.0f)
-        val accMax = config.accuracyMaxMeters.coerceIn(accMin, 500.0f)
-        val jitter = config.jitterMeters.coerceIn(0.0, 200.0)
-        val routeSpeed = config.routeSpeedMps.coerceIn(0.2f, 100.0f)
+        val accMin = safeFiniteFloat(config.accuracyMinMeters, 5.0f).coerceIn(1.0f, 500.0f)
+        val accMax = safeFiniteFloat(config.accuracyMaxMeters, 15.0f).coerceIn(accMin, 500.0f)
+        val jitter = safeFiniteDouble(config.jitterMeters, 2.5).coerceIn(0.0, 200.0)
+        val altitude = safeFiniteDouble(config.altitudeMeters, 45.0).coerceIn(-500.0, 10000.0)
+        val routeSpeed = safeFiniteFloat(config.routeSpeedMps, 1.4f).coerceIn(0.2f, 100.0f)
+
+        val rawInputLat = safeFiniteDouble(config.inputLat, DEFAULT_INPUT_LAT)
+        val rawInputLng = safeFiniteDouble(config.inputLng, DEFAULT_INPUT_LNG)
+        val validMain = CoordinateConverter.isValidCoordinate(rawInputLat, rawInputLng)
+        val inputLat = if (validMain) rawInputLat else DEFAULT_INPUT_LAT
+        val inputLng = if (validMain) rawInputLng else DEFAULT_INPUT_LNG
+
+        val rawStartLat = safeFiniteDouble(config.routeStartInputLat, DEFAULT_ROUTE_START_LAT)
+        val rawStartLng = safeFiniteDouble(config.routeStartInputLng, DEFAULT_ROUTE_START_LNG)
+        val validStart = CoordinateConverter.isValidCoordinate(rawStartLat, rawStartLng)
+        val startLat = if (validStart) rawStartLat else DEFAULT_ROUTE_START_LAT
+        val startLng = if (validStart) rawStartLng else DEFAULT_ROUTE_START_LNG
+
+        val rawEndLat = safeFiniteDouble(config.routeEndInputLat, DEFAULT_ROUTE_END_LAT)
+        val rawEndLng = safeFiniteDouble(config.routeEndInputLng, DEFAULT_ROUTE_END_LNG)
+        val validEnd = CoordinateConverter.isValidCoordinate(rawEndLat, rawEndLng)
+        val endLat = if (validEnd) rawEndLat else DEFAULT_ROUTE_END_LAT
+        val endLng = if (validEnd) rawEndLng else DEFAULT_ROUTE_END_LNG
+
         val wgs = if (config.coordSystem == CoordSystem.GCJ02) {
-            CoordinateConverter.gcj02ToWgs84(config.inputLat, config.inputLng)
+            CoordinateConverter.gcj02ToWgs84(inputLat, inputLng)
         } else {
-            LatLng(config.inputLat, config.inputLng)
+            LatLng(inputLat, inputLng)
         }
         val routeStartWgs = if (config.coordSystem == CoordSystem.GCJ02) {
-            CoordinateConverter.gcj02ToWgs84(config.routeStartInputLat, config.routeStartInputLng)
+            CoordinateConverter.gcj02ToWgs84(startLat, startLng)
         } else {
-            LatLng(config.routeStartInputLat, config.routeStartInputLng)
+            LatLng(startLat, startLng)
         }
         val routeEndWgs = if (config.coordSystem == CoordSystem.GCJ02) {
-            CoordinateConverter.gcj02ToWgs84(config.routeEndInputLat, config.routeEndInputLng)
+            CoordinateConverter.gcj02ToWgs84(endLat, endLng)
         } else {
-            LatLng(config.routeEndInputLat, config.routeEndInputLng)
+            LatLng(endLat, endLng)
         }
-        val (allowedPackages, _) = RestrictedPackages.filterAllowed(config.targetPackages)
+        val (allowedPackages, _) = RestrictedPackages.filterAllowed(
+            config.targetPackages
+                .map { it.trim() }
+                .filter { PACKAGE_NAME_REGEX.matches(it) }
+                .take(MAX_TARGET_PACKAGES)
+                .toSet()
+        )
         return config.copy(
             targetPackages = allowedPackages,
+            inputLat = inputLat,
+            inputLng = inputLng,
             wgs84Lat = wgs.lat,
             wgs84Lng = wgs.lng,
             accuracyMinMeters = accMin,
             accuracyMaxMeters = accMax,
             jitterMeters = jitter,
+            altitudeMeters = altitude,
+            routeStartInputLat = startLat,
+            routeStartInputLng = startLng,
+            routeEndInputLat = endLat,
+            routeEndInputLng = endLng,
             routeStartWgsLat = routeStartWgs.lat,
             routeStartWgsLng = routeStartWgs.lng,
             routeEndWgsLat = routeEndWgs.lat,
             routeEndWgsLng = routeEndWgs.lng,
-            routeSpeedMps = routeSpeed
+            routeSpeedMps = routeSpeed,
+            routeStartTimeMs = config.routeStartTimeMs.coerceAtLeast(0L),
+            routeStartElapsedMs = config.routeStartElapsedMs.coerceAtLeast(0L)
         )
     }
 
@@ -180,13 +229,23 @@ object ConfigManager {
             return getWorldReadablePrefs(context) != null
         }
 
+        fun loadPrivate(context: Context): MockConfig {
+            val privatePrefs = context.getSharedPreferences(PRIVATE_PREFS_NAME, Context.MODE_PRIVATE)
+            return readFromSharedPreferences(privatePrefs)
+        }
+
         fun load(context: Context): MockConfig {
             val privatePrefs = context.getSharedPreferences(PRIVATE_PREFS_NAME, Context.MODE_PRIVATE)
             val privateCfg = readFromSharedPreferences(privatePrefs)
             val worldPrefs = getWorldReadablePrefs(context)
             if (worldPrefs != null) {
                 val worldCfg = readFromSharedPreferences(worldPrefs)
-                if (worldCfg.updatedAt > privateCfg.updatedAt) {
+                val preferWorld = if (worldCfg.configVersion != privateCfg.configVersion) {
+                    worldCfg.configVersion > privateCfg.configVersion
+                } else {
+                    worldCfg.updatedAt > privateCfg.updatedAt
+                }
+                if (preferWorld && worldCfg.workMode == WorkMode.LSPOSED) {
                     return worldCfg
                 }
             }
@@ -194,33 +253,69 @@ object ConfigManager {
         }
 
         fun save(context: Context, rawConfig: MockConfig): Boolean {
-            val normalized = normalizeConfig(rawConfig).copy(updatedAt = System.currentTimeMillis())
             val privatePrefs = context.getSharedPreferences(PRIVATE_PREFS_NAME, Context.MODE_PRIVATE)
-            val privateOk = writeToSharedPreferences(privatePrefs, normalized)
-
             val worldPrefs = getWorldReadablePrefs(context)
-            val worldOk = if (worldPrefs != null) {
-                val ok = writeToSharedPreferences(worldPrefs, normalized)
-                if (ok) {
-                    try {
-                        val prefsDir = File(context.dataDir, "shared_prefs")
-                        val prefsFile = File(prefsDir, "$PREFS_NAME.xml")
-                        if (prefsFile.exists()) {
-                            prefsFile.setReadable(true, false)
-                        }
-                    } catch (_: Throwable) {
-                    }
+            val prevVersion = maxOf(
+                safeGetLong(privatePrefs, KEY_CONFIG_VERSION, 0L),
+                if (worldPrefs != null) safeGetLong(worldPrefs, KEY_CONFIG_VERSION, 0L) else 0L
+            )
+            val normalized = normalizeConfig(rawConfig).copy(
+                updatedAt = System.currentTimeMillis(),
+                configVersion = prevVersion + 1L
+            )
+
+            // LSPosed mode: validate & commit worldPrefs FIRST so a failed save never mutates privatePrefs.
+            if (normalized.workMode == WorkMode.LSPOSED) {
+                if (worldPrefs == null) {
+                    return false
                 }
-                ok
-            } else {
-                false
+                val payload = if (normalized.enabled) {
+                    normalized
+                } else {
+                    redactedDisabledConfig(normalized.updatedAt, normalized.configVersion)
+                }
+                val worldOk = writeToSharedPreferences(worldPrefs, payload)
+                if (!worldOk) {
+                    return false
+                }
+                return writeToSharedPreferences(privatePrefs, normalized)
             }
 
-            return if (normalized.workMode == WorkMode.LSPOSED) {
-                worldOk
-            } else {
-                privateOk
+            // Standalone mode: write full config only to privatePrefs; redact worldPrefs to minimal disabled marker.
+            val privateOk = writeToSharedPreferences(privatePrefs, normalized)
+            if (privateOk && worldPrefs != null) {
+                writeToSharedPreferences(
+                    worldPrefs,
+                    redactedDisabledConfig(normalized.updatedAt, normalized.configVersion)
+                )
             }
+            return privateOk
+        }
+
+        private fun redactedDisabledConfig(updatedAt: Long, version: Long): MockConfig {
+            return MockConfig(
+                workMode = WorkMode.STANDALONE,
+                enabled = false,
+                globalMode = false,
+                targetPackages = emptySet(),
+                inputLat = 0.0,
+                inputLng = 0.0,
+                wgs84Lat = 0.0,
+                wgs84Lng = 0.0,
+                routeEnabled = false,
+                routeStartInputLat = 0.0,
+                routeStartInputLng = 0.0,
+                routeEndInputLat = 0.0,
+                routeEndInputLng = 0.0,
+                routeStartWgsLat = 0.0,
+                routeStartWgsLng = 0.0,
+                routeEndWgsLat = 0.0,
+                routeEndWgsLng = 0.0,
+                routeStartTimeMs = 0L,
+                routeStartElapsedMs = 0L,
+                updatedAt = updatedAt,
+                configVersion = version
+            )
         }
 
         private fun writeToSharedPreferences(prefs: SharedPreferences, normalized: MockConfig): Boolean {
@@ -253,7 +348,9 @@ object ConfigManager {
                 .putFloat(KEY_ROUTE_SPEED_MPS, normalized.routeSpeedMps)
                 .putString(KEY_ROUTE_LOOP_MODE, normalized.routeLoopMode.name)
                 .putLong(KEY_ROUTE_START_TIME_MS, normalized.routeStartTimeMs)
+                .putLong(KEY_ROUTE_START_ELAPSED_MS, normalized.routeStartElapsedMs)
                 .putLong(KEY_UPDATED_AT, normalized.updatedAt)
+                .putLong(KEY_CONFIG_VERSION, normalized.configVersion)
                 .commit()
         }
     }
@@ -324,11 +421,14 @@ object ConfigManager {
                     } catch (_: Throwable) {
                         true
                     }
-                    if (!readable && !loggedMissingPrefs) {
-                        loggedMissingPrefs = true
-                        SafeReflection.logWarn(
-                            "XSharedPreferences cannot read file yet; ensure xposedsharedprefs=true and save settings in app."
-                        )
+                    if (!readable) {
+                        if (!loggedMissingPrefs) {
+                            loggedMissingPrefs = true
+                            SafeReflection.logWarn(
+                                "XSharedPreferences cannot read file yet; ensure xposedsharedprefs=true and save settings in app."
+                            )
+                        }
+                        return null
                     }
                     prefs.reload()
                     cachedConfig = readFromSharedPreferences(prefs)
@@ -343,50 +443,92 @@ object ConfigManager {
         }
     }
 
-    private fun readFromSharedPreferences(prefs: SharedPreferences): MockConfig {
+    private fun safeGetString(prefs: SharedPreferences, key: String, defaultValue: String? = null): String? =
+        try {
+            prefs.getString(key, defaultValue)
+        } catch (_: ClassCastException) {
+            defaultValue
+        }
+
+    private fun safeGetBoolean(prefs: SharedPreferences, key: String, defaultValue: Boolean): Boolean =
+        try {
+            prefs.getBoolean(key, defaultValue)
+        } catch (_: ClassCastException) {
+            defaultValue
+        }
+
+    private fun safeGetFloat(prefs: SharedPreferences, key: String, defaultValue: Float): Float =
+        try {
+            val v = prefs.getFloat(key, defaultValue)
+            if (v.isFinite()) v else defaultValue
+        } catch (_: ClassCastException) {
+            defaultValue
+        }
+
+    private fun safeGetLong(prefs: SharedPreferences, key: String, defaultValue: Long): Long =
+        try {
+            prefs.getLong(key, defaultValue)
+        } catch (_: ClassCastException) {
+            defaultValue
+        }
+
+    private fun safeDoubleFromString(prefs: SharedPreferences, key: String, defaultValue: Double): Double {
+        val parsed = safeGetString(prefs, key, null)?.toDoubleOrNull()
+        return if (parsed != null && parsed.isFinite()) parsed else defaultValue
+    }
+
+    internal fun readFromSharedPreferences(prefs: SharedPreferences): MockConfig {
         val workMode = try {
-            WorkMode.valueOf(prefs.getString(KEY_WORK_MODE, WorkMode.STANDALONE.name) ?: WorkMode.STANDALONE.name)
+            WorkMode.valueOf(safeGetString(prefs, KEY_WORK_MODE, WorkMode.STANDALONE.name) ?: WorkMode.STANDALONE.name)
         } catch (_: Throwable) {
             WorkMode.STANDALONE
         }
-        val enabled = prefs.getBoolean(KEY_ENABLED, false)
-        val globalMode = prefs.getBoolean(KEY_GLOBAL_MODE, false)
-        val rawPkgs = prefs.getString(KEY_TARGET_PACKAGES, "").orEmpty()
+        val enabled = safeGetBoolean(prefs, KEY_ENABLED, false)
+        val globalMode = safeGetBoolean(prefs, KEY_GLOBAL_MODE, false)
+        val rawPkgs = safeGetString(prefs, KEY_TARGET_PACKAGES, "").orEmpty()
         val (targetPackages, _) = RestrictedPackages.filterAllowed(parseTargetPackages(rawPkgs))
 
         val coordSystem = try {
-            CoordSystem.valueOf(prefs.getString(KEY_COORD_SYSTEM, CoordSystem.GCJ02.name) ?: CoordSystem.GCJ02.name)
+            CoordSystem.valueOf(safeGetString(prefs, KEY_COORD_SYSTEM, CoordSystem.GCJ02.name) ?: CoordSystem.GCJ02.name)
         } catch (_: Throwable) {
             CoordSystem.GCJ02
         }
 
-        val inputLat = prefs.getString(KEY_INPUT_LAT, null)?.toDoubleOrNull() ?: DEFAULT_INPUT_LAT
-        val inputLng = prefs.getString(KEY_INPUT_LNG, null)?.toDoubleOrNull() ?: DEFAULT_INPUT_LNG
+        val rawInputLat = safeDoubleFromString(prefs, KEY_INPUT_LAT, DEFAULT_INPUT_LAT)
+        val rawInputLng = safeDoubleFromString(prefs, KEY_INPUT_LNG, DEFAULT_INPUT_LNG)
+        val validInput = CoordinateConverter.isValidCoordinate(rawInputLat, rawInputLng)
+        val inputLat = if (validInput) rawInputLat else DEFAULT_INPUT_LAT
+        val inputLng = if (validInput) rawInputLng else DEFAULT_INPUT_LNG
 
         val defaultWgs = if (coordSystem == CoordSystem.GCJ02) {
             CoordinateConverter.gcj02ToWgs84(inputLat, inputLng)
         } else {
-            io.github.luo5.mistcompass.util.LatLng(inputLat, inputLng)
+            LatLng(inputLat, inputLng)
         }
 
-        val wgs84Lat = prefs.getString(KEY_WGS84_LAT, null)?.toDoubleOrNull() ?: defaultWgs.lat
-        val wgs84Lng = prefs.getString(KEY_WGS84_LNG, null)?.toDoubleOrNull() ?: defaultWgs.lng
+        val rawWgsLat = safeDoubleFromString(prefs, KEY_WGS84_LAT, defaultWgs.lat)
+        val rawWgsLng = safeDoubleFromString(prefs, KEY_WGS84_LNG, defaultWgs.lng)
+        val validWgs = CoordinateConverter.isValidCoordinate(rawWgsLat, rawWgsLng)
+        val wgs84Lat = if (validWgs) rawWgsLat else defaultWgs.lat
+        val wgs84Lng = if (validWgs) rawWgsLng else defaultWgs.lng
 
-        val accMin = prefs.getFloat(KEY_ACCURACY_MIN, 5.0f).coerceIn(1.0f, 500.0f)
-        val accMax = prefs.getFloat(KEY_ACCURACY_MAX, 15.0f).coerceIn(accMin, 500.0f)
-        val jitter = (prefs.getString(KEY_JITTER_METERS, null)?.toDoubleOrNull() ?: 2.5)
-            .coerceIn(0.0, 200.0)
-        val altitude = prefs.getString(KEY_ALTITUDE_METERS, null)?.toDoubleOrNull() ?: 45.0
+        val accMin = safeGetFloat(prefs, KEY_ACCURACY_MIN, 5.0f).coerceIn(1.0f, 500.0f)
+        val accMax = safeGetFloat(prefs, KEY_ACCURACY_MAX, 15.0f).coerceIn(accMin, 500.0f)
+        val jitter = safeDoubleFromString(prefs, KEY_JITTER_METERS, 2.5).coerceIn(0.0, 200.0)
+        val altitude = safeDoubleFromString(prefs, KEY_ALTITUDE_METERS, 45.0).coerceIn(-500.0, 10000.0)
 
-        val routeEnabled = prefs.getBoolean(KEY_ROUTE_ENABLED, false)
-        val routeStartInputLat = prefs.getString(KEY_ROUTE_START_INPUT_LAT, null)?.toDoubleOrNull()
-            ?: DEFAULT_ROUTE_START_LAT
-        val routeStartInputLng = prefs.getString(KEY_ROUTE_START_INPUT_LNG, null)?.toDoubleOrNull()
-            ?: DEFAULT_ROUTE_START_LNG
-        val routeEndInputLat = prefs.getString(KEY_ROUTE_END_INPUT_LAT, null)?.toDoubleOrNull()
-            ?: DEFAULT_ROUTE_END_LAT
-        val routeEndInputLng = prefs.getString(KEY_ROUTE_END_INPUT_LNG, null)?.toDoubleOrNull()
-            ?: DEFAULT_ROUTE_END_LNG
+        val routeEnabled = safeGetBoolean(prefs, KEY_ROUTE_ENABLED, false)
+        val rawStartLat = safeDoubleFromString(prefs, KEY_ROUTE_START_INPUT_LAT, DEFAULT_ROUTE_START_LAT)
+        val rawStartLng = safeDoubleFromString(prefs, KEY_ROUTE_START_INPUT_LNG, DEFAULT_ROUTE_START_LNG)
+        val validStart = CoordinateConverter.isValidCoordinate(rawStartLat, rawStartLng)
+        val routeStartInputLat = if (validStart) rawStartLat else DEFAULT_ROUTE_START_LAT
+        val routeStartInputLng = if (validStart) rawStartLng else DEFAULT_ROUTE_START_LNG
+
+        val rawEndLat = safeDoubleFromString(prefs, KEY_ROUTE_END_INPUT_LAT, DEFAULT_ROUTE_END_LAT)
+        val rawEndLng = safeDoubleFromString(prefs, KEY_ROUTE_END_INPUT_LNG, DEFAULT_ROUTE_END_LNG)
+        val validEnd = CoordinateConverter.isValidCoordinate(rawEndLat, rawEndLng)
+        val routeEndInputLat = if (validEnd) rawEndLat else DEFAULT_ROUTE_END_LAT
+        val routeEndInputLng = if (validEnd) rawEndLng else DEFAULT_ROUTE_END_LNG
 
         val defaultRouteStartWgs = if (coordSystem == CoordSystem.GCJ02) {
             CoordinateConverter.gcj02ToWgs84(routeStartInputLat, routeStartInputLng)
@@ -399,25 +541,29 @@ object ConfigManager {
             LatLng(routeEndInputLat, routeEndInputLng)
         }
 
-        val routeStartWgsLat = prefs.getString(KEY_ROUTE_START_WGS_LAT, null)?.toDoubleOrNull()
-            ?: defaultRouteStartWgs.lat
-        val routeStartWgsLng = prefs.getString(KEY_ROUTE_START_WGS_LNG, null)?.toDoubleOrNull()
-            ?: defaultRouteStartWgs.lng
-        val routeEndWgsLat = prefs.getString(KEY_ROUTE_END_WGS_LAT, null)?.toDoubleOrNull()
-            ?: defaultRouteEndWgs.lat
-        val routeEndWgsLng = prefs.getString(KEY_ROUTE_END_WGS_LNG, null)?.toDoubleOrNull()
-            ?: defaultRouteEndWgs.lng
+        val rawStartWgsLat = safeDoubleFromString(prefs, KEY_ROUTE_START_WGS_LAT, defaultRouteStartWgs.lat)
+        val rawStartWgsLng = safeDoubleFromString(prefs, KEY_ROUTE_START_WGS_LNG, defaultRouteStartWgs.lng)
+        val validStartWgs = CoordinateConverter.isValidCoordinate(rawStartWgsLat, rawStartWgsLng)
+        val routeStartWgsLat = if (validStartWgs) rawStartWgsLat else defaultRouteStartWgs.lat
+        val routeStartWgsLng = if (validStartWgs) rawStartWgsLng else defaultRouteStartWgs.lng
 
-        val routeSpeedMps = prefs.getFloat(KEY_ROUTE_SPEED_MPS, 1.4f).coerceIn(0.2f, 100.0f)
+        val rawEndWgsLat = safeDoubleFromString(prefs, KEY_ROUTE_END_WGS_LAT, defaultRouteEndWgs.lat)
+        val rawEndWgsLng = safeDoubleFromString(prefs, KEY_ROUTE_END_WGS_LNG, defaultRouteEndWgs.lng)
+        val validEndWgs = CoordinateConverter.isValidCoordinate(rawEndWgsLat, rawEndWgsLng)
+        val routeEndWgsLat = if (validEndWgs) rawEndWgsLat else defaultRouteEndWgs.lat
+        val routeEndWgsLng = if (validEndWgs) rawEndWgsLng else defaultRouteEndWgs.lng
+
+        val routeSpeedMps = safeGetFloat(prefs, KEY_ROUTE_SPEED_MPS, 1.4f).coerceIn(0.2f, 100.0f)
         val routeLoopMode = try {
             RouteLoopMode.valueOf(
-                prefs.getString(KEY_ROUTE_LOOP_MODE, RouteLoopMode.PING_PONG.name)
+                safeGetString(prefs, KEY_ROUTE_LOOP_MODE, RouteLoopMode.PING_PONG.name)
                     ?: RouteLoopMode.PING_PONG.name
             )
         } catch (_: Throwable) {
             RouteLoopMode.PING_PONG
         }
-        val routeStartTimeMs = prefs.getLong(KEY_ROUTE_START_TIME_MS, 0L)
+        val routeStartTimeMs = safeGetLong(prefs, KEY_ROUTE_START_TIME_MS, 0L).coerceAtLeast(0L)
+        val routeStartElapsedMs = safeGetLong(prefs, KEY_ROUTE_START_ELAPSED_MS, 0L).coerceAtLeast(0L)
 
         return MockConfig(
             workMode = workMode,
@@ -433,9 +579,9 @@ object ConfigManager {
             accuracyMaxMeters = accMax,
             jitterMeters = jitter,
             altitudeMeters = altitude,
-            blockWifiScan = prefs.getBoolean(KEY_BLOCK_WIFI_SCAN, true),
-            blockCellInfo = prefs.getBoolean(KEY_BLOCK_CELL_INFO, true),
-            stripMockFlags = prefs.getBoolean(KEY_STRIP_MOCK_FLAGS, false),
+            blockWifiScan = safeGetBoolean(prefs, KEY_BLOCK_WIFI_SCAN, true),
+            blockCellInfo = safeGetBoolean(prefs, KEY_BLOCK_CELL_INFO, true),
+            stripMockFlags = safeGetBoolean(prefs, KEY_STRIP_MOCK_FLAGS, false),
             routeEnabled = routeEnabled,
             routeStartInputLat = routeStartInputLat,
             routeStartInputLng = routeStartInputLng,
@@ -448,7 +594,9 @@ object ConfigManager {
             routeSpeedMps = routeSpeedMps,
             routeLoopMode = routeLoopMode,
             routeStartTimeMs = routeStartTimeMs,
-            updatedAt = prefs.getLong(KEY_UPDATED_AT, 0L)
+            routeStartElapsedMs = routeStartElapsedMs,
+            updatedAt = safeGetLong(prefs, KEY_UPDATED_AT, 0L),
+            configVersion = safeGetLong(prefs, KEY_CONFIG_VERSION, 0L)
         )
     }
 }

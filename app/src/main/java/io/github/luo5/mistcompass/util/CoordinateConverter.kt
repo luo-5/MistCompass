@@ -43,13 +43,14 @@ object CoordinateConverter {
     private const val EARTH_RADIUS_METERS = 6371000.0
     private const val METERS_PER_DEGREE_LAT = 111320.0
 
-    private val COORD_NUMBER_REGEX = Regex("""[-+]?\d+(?:\.\d+)?""")
+    private val COORD_NUMBER_REGEX = Regex("""[-+]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][-+]?\d+)?""")
 
     /**
      * 判断坐标是否在中华人民共和国境内粗略边界之外。
-     * 境外坐标无需加偏/纠偏，直接原样返回。
+     * 境外坐标无需加偏/纠偏，直接原样返回；非有限值一律视作境内边界之外（直接原样返回不加偏）。
      */
     fun outOfChina(lat: Double, lng: Double): Boolean {
+        if (!lat.isFinite() || !lng.isFinite()) return true
         if (lng < 72.004 || lng > 137.8347) return true
         if (lat < 0.8293 || lat > 55.8271) return true
         return false
@@ -236,7 +237,9 @@ object CoordinateConverter {
         }
 
         val lat = startLat + (endLat - startLat) * frac
-        val lng = startLng + (endLng - startLng) * frac
+        val deltaLng = ((endLng - startLng + 540.0) % 360.0 + 360.0) % 360.0 - 180.0
+        var lng = startLng + deltaLng * frac
+        lng = ((lng + 180.0) % 360.0 + 360.0) % 360.0 - 180.0
         return RoutePoint(
             lat = lat,
             lng = lng,

@@ -26,7 +26,8 @@ object PackageUidResolver {
 
     private data class CacheEntry(
         val packages: Set<String>,
-        val expireAtElapsedMs: Long
+        val expireAtElapsedMs: Long,
+        var lastAccessElapsedMs: Long
     )
 
     private val uidPackageCache = ConcurrentHashMap<Int, CacheEntry>()
@@ -88,50 +89,77 @@ object PackageUidResolver {
     /**
      * 判断给定 UID 或包名是否在配置的目标包名集合中（不检查 enabled 总开关）。
      * 显式排除系统核心 UID（appId < Process.FIRST_APPLICATION_UID），防止影响系统关键服务。
+     * 全局模式下若 getPackagesForUid 返回空集，严禁 Fail-Open 放行，而是降级校验 fallbackPackageName；
+     * 两者皆为空或命中受限名单/模块自身时一律 Fail-Closed 返回 false。
      */
     fun isTargetPackage(
         uid: Int?,
         fallbackPackageName: String?,
         config: MockConfig
     ): Boolean {
-        if (RestrictedPackages.isRestricted(fallbackPackageName)) {
+        val pkgs = if (uid != null && uid >= 0 && (uid % PER_USER_RANGE) >= Process.FIRST_APPLICATION_UID) {
+            getPackagesForUid(uid)
+        } else {
+            emptySet()
+        }
+        return evaluateTargetPackage(
+            uid = uid,
+            resolvedPackages = pkgs,
+            fallbackPackageName = fallbackPackageName,
+            config = config,
+            firstApplicationUid = Process.FIRST_APPLICATION_UID
+        )
+    }
+
+    internal fun evaluateTargetPackage(
+        uid: Int?,
+        resolvedPackages: Set<String>,
+        fallbackPackageName: String?,
+        config: MockConfig,
+        firstApplicationUid: Int = 10_000
+    ): Boolean {
+        val cleanFallback = fallbackPackageName?.trim()?.takeIf { it.isNotEmpty() }
+        if (RestrictedPackages.isRestricted(cleanFallback) || cleanFallback == ConfigManager.MODULE_PACKAGE_NAME) {
             return false
         }
 
         if (uid != null) {
             if (uid < 0) return false
             val appId = uid % PER_USER_RANGE
-            if (appId < Process.FIRST_APPLICATION_UID) {
+            if (appId < firstApplicationUid) {
                 return false
             }
-            val pkgs = getPackagesForUid(uid)
-            if (RestrictedPackages.isAnyRestricted(pkgs)) {
-                return false
+            if (resolvedPackages.isNotEmpty()) {
+                if (RestrictedPackages.isAnyRestricted(resolvedPackages)) {
+                    return false
+                }
+                if (resolvedPackages.any { it == ConfigManager.MODULE_PACKAGE_NAME }) {
+                    return false
+                }
+                if (config.globalMode) {
+                    return true
+                }
+                return config.targetPackages.isNotEmpty() &&
+                    resolvedPackages.any { it in config.targetPackages }
             }
-            if (config.globalMode) {
-                return pkgs.none { it == ConfigManager.MODULE_PACKAGE_NAME }
-            }
-            if (config.targetPackages.isNotEmpty() && pkgs.any { it in config.targetPackages }) {
-                return true
-            }
+            // Empty resolvedPackages for an app UID: never fail-open under globalMode;
+            // fall through to validate explicit fallbackPackageName only.
         }
 
+        if (cleanFallback == null) {
+            return false
+        }
         if (config.globalMode) {
-            return !fallbackPackageName.isNullOrBlank() &&
-                fallbackPackageName != ConfigManager.MODULE_PACKAGE_NAME
-        }
-
-        if (config.targetPackages.isEmpty()) return false
-        if (!fallbackPackageName.isNullOrBlank() && fallbackPackageName in config.targetPackages) {
             return true
         }
-        return false
+        return config.targetPackages.isNotEmpty() && cleanFallback in config.targetPackages
     }
 
     fun getPackagesForUid(uid: Int): Set<String> {
         val now = SystemClock.elapsedRealtime()
         val cached = uidPackageCache[uid]
         if (cached != null && now < cached.expireAtElapsedMs) {
+            cached.lastAccessElapsedMs = now
             return cached.packages
         }
 
@@ -140,7 +168,7 @@ object PackageUidResolver {
             pruneCache(now)
         }
         val ttl = if (resolved.isNotEmpty()) CACHE_TTL_VALID_MS else CACHE_TTL_EMPTY_MS
-        uidPackageCache[uid] = CacheEntry(resolved, now + ttl)
+        uidPackageCache[uid] = CacheEntry(resolved, now + ttl, now)
         return resolved
     }
 
@@ -221,7 +249,14 @@ object PackageUidResolver {
             }
         }
         if (uidPackageCache.size >= MAX_CACHE_SIZE) {
-            uidPackageCache.clear()
+            val evictCount = (uidPackageCache.size - MAX_CACHE_SIZE + 64).coerceAtLeast(1)
+            val oldestKeys = uidPackageCache.entries
+                .sortedBy { it.value.lastAccessElapsedMs }
+                .take(evictCount)
+                .map { it.key }
+            for (key in oldestKeys) {
+                uidPackageCache.remove(key)
+            }
         }
     }
 }
