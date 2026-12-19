@@ -2,7 +2,7 @@
 
 > 基于 **Kotlin + Android + LSPosed API** 的开源 Android GNSS 位置调试与位置隐私研究工具（**双模架构：默认免 LSPosed 独立模式 + 可选 LSPosed 增强模式**）。
 >
-> **许可证：** `GPL-3.0-only` | **当前版本：** `v0.0.1` | **仓库地址：** <https://github.com/luo-5/MistCompass>  
+> **许可证：** `GPL-3.0-only` | **当前版本：** `v0.0.2` | **仓库地址：** <https://github.com/luo-5/MistCompass>  
 > **English Documentation:** [README_EN.md](./README_EN.md)
 
 ---

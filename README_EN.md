@@ -2,7 +2,7 @@
 
 > An open-source Android GNSS location debugging and location-privacy research tool built with **Kotlin + Android + LSPosed API** (**Dual-Mode Architecture: Standalone Mode by default without LSPosed/reboot + optional LSPosed Enhanced Mode**).
 >
-> **License:** `GPL-3.0-only` | **Version:** `v0.0.1` | **Repository:** <https://github.com/luo-5/MistCompass>  
+> **License:** `GPL-3.0-only` | **Version:** `v0.0.2` | **Repository:** <https://github.com/luo-5/MistCompass>  
 > **中文文档：** [README.md](./README.md)
 
 ---
