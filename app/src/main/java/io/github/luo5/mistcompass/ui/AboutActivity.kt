@@ -7,12 +7,19 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Paint
+import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.RelativeSizeSpan
+import android.text.style.StyleSpan
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import io.github.luo5.mistcompass.BuildConfig
 import io.github.luo5.mistcompass.R
 import io.github.luo5.mistcompass.config.RestrictedPackages
@@ -29,6 +36,14 @@ class AboutActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityAboutBinding.inflate(layoutInflater)
         setContentView(binding.root)
+
+        val baseTop = binding.root.paddingTop
+        val baseBottom = binding.root.paddingBottom
+        ViewCompat.setOnApplyWindowInsetsListener(binding.root) { v, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            v.setPadding(v.paddingLeft, baseTop + bars.top, v.paddingRight, baseBottom + bars.bottom)
+            insets
+        }
 
         binding.btnAboutBack.setOnClickListener { finish() }
         binding.tvAboutVersion.text = "版本 v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
@@ -87,9 +102,11 @@ class AboutActivity : AppCompatActivity() {
         }
 
         fun showTextDialog(context: Context, title: String, content: String) {
+            val formatted = formatLightMarkdown(content)
             val tv = TextView(context).apply {
-                text = content
-                textSize = 12f
+                text = formatted
+                textSize = 14f
+                setLineSpacing(0f, 1.35f)
                 setTextIsSelectable(true)
                 setPadding(48, 32, 48, 32)
             }
@@ -102,6 +119,37 @@ class AboutActivity : AppCompatActivity() {
                 .setView(scroll)
                 .setPositiveButton(R.string.action_close, null)
                 .show()
+        }
+
+        private fun formatLightMarkdown(raw: String): CharSequence {
+            val sb = SpannableStringBuilder()
+            val lines = raw.replace("\r\n", "\n").split("\n")
+            for ((idx, line) in lines.withIndex()) {
+                val start = sb.length
+                when {
+                    line.startsWith("### ") -> {
+                        sb.append(line.removePrefix("### "))
+                        sb.setSpan(StyleSpan(Typeface.BOLD), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                        sb.setSpan(RelativeSizeSpan(1.06f), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    }
+                    line.startsWith("## ") -> {
+                        sb.append(line.removePrefix("## "))
+                        sb.setSpan(StyleSpan(Typeface.BOLD), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                        sb.setSpan(RelativeSizeSpan(1.14f), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    }
+                    line.startsWith("# ") -> {
+                        sb.append(line.removePrefix("# "))
+                        sb.setSpan(StyleSpan(Typeface.BOLD), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                        sb.setSpan(RelativeSizeSpan(1.22f), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    }
+                    else -> {
+                        val cleaned = line.replace(Regex("""\*\*(.+?)\*\*""")) { it.groupValues[1] }
+                        sb.append(cleaned)
+                    }
+                }
+                if (idx < lines.lastIndex) sb.append('\n')
+            }
+            return sb
         }
     }
 }

@@ -37,9 +37,41 @@ class MapTileValidatorTest {
     fun rejectsLoopbackAndLocalHosts() {
         assertFalse(MapTileValidator.isValidCustomTemplate("https://localhost/{z}/{x}/{y}.png"))
         assertFalse(MapTileValidator.isValidCustomTemplate("https://localhost:8443/{z}/{x}/{y}.png"))
+        assertFalse(MapTileValidator.isValidCustomTemplate("https://LOCALHOST./{z}/{x}/{y}.png"))
         assertFalse(MapTileValidator.isValidCustomTemplate("https://127.0.0.1/{z}/{x}/{y}.png"))
         assertFalse(MapTileValidator.isValidCustomTemplate("https://127.0.1.1:443/{z}/{x}/{y}.png"))
         assertFalse(MapTileValidator.isValidCustomTemplate("https://[::1]/{z}/{x}/{y}.png"))
         assertFalse(MapTileValidator.isValidCustomTemplate("https://0.0.0.0/{z}/{x}/{y}.png"))
+    }
+
+    @Test
+    fun rejectsAllSsrfBypassVectors() {
+        val blocked = listOf(
+            "https://10.0.0.1/{z}/{x}/{y}.png",
+            "https://192.168.1.1/{z}/{x}/{y}.png",
+            "https://172.16.0.1/{z}/{x}/{y}.png",
+            "https://169.254.169.254/{z}/{x}/{y}.png",
+            "https://100.64.0.1/{z}/{x}/{y}.png",
+            "https://[fe80::1]/{z}/{x}/{y}.png",
+            "https://[fd00::1]/{z}/{x}/{y}.png",
+            "https://[::ffff:127.0.0.1]/{z}/{x}/{y}.png",
+            "https://[64:ff9b::127.0.0.1]/{z}/{x}/{y}.png",
+            "https://[0100::1]/{z}/{x}/{y}.png",
+            "https://2130706433/{z}/{x}/{y}.png",
+            "https://0x7f000001/{z}/{x}/{y}.png",
+            "https://0177.0.0.1/{z}/{x}/{y}.png",
+            "https://metadata.google.internal/{z}/{x}/{y}.png",
+            "https://printer.local/{z}/{x}/{y}.png",
+            "https://user@tile.openstreetmap.org/{z}/{x}/{y}.png",
+            "https://tile.openstreetmap.org\\@127.0.0.1/{z}/{x}/{y}.png",
+            "https://[fe80::1%25eth0]/{z}/{x}/{y}.png",
+            "https://{s}.internal/{z}/{x}/{y}.png"
+        )
+        for (tpl in blocked) {
+            assertFalse("Should block SSRF template: $tpl", MapTileValidator.isValidCustomTemplate(tpl))
+        }
+        assertFalse(MapTileValidator.isSafeTileRequestUrl("http://tile.openstreetmap.org/1/2/3.png"))
+        assertFalse(MapTileValidator.isSafeTileRequestUrl("https://192.168.1.1/1/2/3.png"))
+        assertTrue(MapTileValidator.isSafeTileRequestUrl("https://tile.openstreetmap.org/15/26979/12412.png"))
     }
 }

@@ -103,8 +103,10 @@
     <!-- 应用列表容器与空状态 -->
     <FrameLayout
         android:layout_width="match_parent"
-        android:layout_height="360dp"
-        android:layout_marginTop="4dp">
+        android:layout_height="0dp"
+        android:layout_marginTop="4dp"
+        android:layout_weight="1"
+        android:minHeight="160dp">
 
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/rvApps"
@@ -134,10 +136,11 @@
                 tools:ignore="ContentDescription" />
 
             <TextView
+                android:id="@+id/tvEmptyStateText"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
-                android:text="未找到符合条件的应用"
+                android:text="@string/msg_empty_apps"
                 android:textColor="@color/text_muted"
                 android:textSize="13sp" />
         </LinearLayout>

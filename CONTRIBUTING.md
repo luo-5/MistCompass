@@ -26,5 +26,8 @@
 
 ## 三、开发与提交规范
 
-1. 在本地执行 `.\gradlew.bat test assembleDebug` 确保所有单元测试与编译通过。
+1. 在本地运行单元测试与编译（建议分配 >= 2 GB 可用内存）：
+   - Windows：`.\gradlew.bat testDebugUnitTest assembleDebug`
+   - Linux / macOS：`./gradlew testDebugUnitTest assembleDebug`
+   - 地图选点 JS 校验：`node scripts/test_map_picker.mjs`
 2. 公开提交日志、截图前请务必脱敏真实坐标、设备序列号及个人隐私信息。

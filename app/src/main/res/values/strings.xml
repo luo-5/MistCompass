@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">晨雾罗盘</string>
+    <string name="cd_back">返回</string>
+    <string name="cd_companion_avatar">状态罗盘伴侣，点击查看提示</string>
     <string name="cd_about_button">关于与开源许可</string>
     <string name="xposed_description">系统框架层 GNSS 位置调试与位置隐私保护模块，支持坐标系转换与路线仿真。</string>
 
@@ -18,22 +20,22 @@
     <string name="hint_mode_lsposed">增强模式：需启用 LSPosed「系统框架」，支持按应用生效、排除清单与 Wi-Fi/基站隔离</string>
     <string name="notice_standalone_apps_scope">当前为独立模式（全局调试定位）；按应用范围、敏感应用排除清单与 Wi-Fi/基站隐私隔离仅在「LSPosed 增强」模式下生效。</string>
 
-    <string name="section_basic">基础设置</string>
+    <string name="section_coords">目标位置</string>
     <string name="label_enable_mock">开启位置模拟</string>
     <string name="label_global_mode">全部应用生效</string>
     <string name="hint_target_packages">包名列表（逗号或换行分隔，如 com.example.app）</string>
-    <string name="helper_target_packages">仅对下方已选应用生效</string>
-    <string name="helper_global_mode_active">对所有第三方应用生效；关闭后仅对下方已选应用生效</string>
+    <string name="helper_global_mode_active">对所有非受限第三方应用生效（注：系统级融合定位代理如 com.google.android.gms 在全局模式下可能影响缓存位置，请查阅隐私政策）；关闭后仅对下方已选应用生效</string>
     <string name="btn_select_apps">选择应用</string>
 
     <string name="title_app_picker">选择应用</string>
     <string name="hint_app_search">搜索应用名称或包名</string>
     <string name="label_show_system_apps">显示系统应用</string>
     <string name="label_selected_count">已选 %1$d 个</string>
+    <string name="msg_empty_apps">未找到符合条件的应用</string>
+    <string name="msg_app_list_load_failed">应用列表加载失败，点击重试</string>
     <string name="btn_confirm">确定</string>
     <string name="btn_cancel">取消</string>
-
-    <string name="section_coords">目标位置</string>
+    <string name="btn_delete">删除</string>
     <string name="coord_gcj02">火星坐标 (国内)</string>
     <string name="coord_wgs84">GPS 坐标 (国际)</string>
     <string name="hint_latitude">纬度</string>
@@ -46,10 +48,9 @@
     <string name="title_add_favorite">收藏位置</string>
     <string name="hint_favorite_name">名称（如：公司 / 家里）</string>
     <string name="title_manage_favorites">常用地点管理</string>
-    <string name="msg_favorites_empty">还没有收藏地点</string>
-    <string name="msg_favorite_added">已收藏：%1$s</string>
-    <string name="msg_favorite_applied">已使用：%1$s</string>
-    <string name="msg_favorite_deleted">已删除：%1$s</string>
+    <string name="title_delete_favorite">删除收藏</string>
+    <string name="msg_delete_favorite_confirm">确定删除「%1$s」吗？</string>
+    <string name="msg_favorites_empty">暂无收藏地点，可在主页或地图上添加</string>
     <string name="action_apply">使用位置</string>
     <string name="action_delete">删除</string>
     <string name="action_close">关闭</string>
@@ -62,17 +63,9 @@
     <string name="hint_jump_coords">纬度, 经度（如 31.239663, 121.499763）</string>
     <string name="btn_confirm_map_pick">使用此位置</string>
 
-    <string name="section_route">轨迹模拟</string>
     <string name="label_enable_route">开启轨迹移动</string>
-    <string name="label_route_start">起点</string>
-    <string name="label_route_end">终点</string>
     <string name="hint_route_lat">纬度</string>
     <string name="hint_route_lng">经度</string>
-    <string name="btn_route_use_current">用当前点</string>
-    <string name="hint_route_speed">速度 (m/s)</string>
-    <string name="speed_preset_walk">步行</string>
-    <string name="speed_preset_bike">骑行</string>
-    <string name="speed_preset_drive">驾车</string>
     <string name="label_route_loop_mode">循环方式</string>
     <string name="route_loop_ping_pong">往返</string>
     <string name="route_loop_once">单次</string>
@@ -81,9 +74,6 @@
     <string name="msg_invalid_route_coords">起点或终点坐标不对</string>
     <string name="msg_route_reset">已回到起点并重新开始</string>
 
-    <string name="preset_beijing">北京天安门</string>
-    <string name="preset_shanghai">上海陆家嘴</string>
-    <string name="preset_shenzhen">深圳市民中心</string>
     <string name="preview_wgs84_prefix">实际 GPS 坐标 (WGS-84)</string>
     <string name="preview_invalid">请输入正确的纬度 (-90~90) 和经度 (-180~180)</string>
 

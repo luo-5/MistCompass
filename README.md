@@ -55,8 +55,14 @@
 # 1. 配置 local.properties（指向本地 Android SDK）
 # sdk.dir=C\:\\Users\\<User>\\android-dev\\android-sdk
 
-# 2. 运行单元测试与 Debug 构建
-.\gradlew.bat test assembleDebug
+# 2. 运行单元测试与 Debug 构建（建议可用内存 >= 2 GB）
+# Windows:
+.\gradlew.bat testDebugUnitTest assembleDebug
+# Linux / macOS:
+./gradlew testDebugUnitTest assembleDebug
+
+# 3. 校验地图选点脚本逻辑
+node scripts/test_map_picker.mjs
 ```
 
 Release 签名支持通过根目录 `keystore.properties`（已被 `.gitignore` 忽略）或环境变量 `MISTCOMPASS_STORE_FILE`、`MISTCOMPASS_STORE_PASSWORD`、`MISTCOMPASS_KEY_ALIAS`、`MISTCOMPASS_KEY_PASSWORD` 注入。
