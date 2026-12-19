@@ -11,7 +11,7 @@ import android.os.DeadObjectException
 import android.os.SystemClock
 import io.github.luo5.mistcompass.config.ConfigManager
 import io.github.luo5.mistcompass.config.ConfigManager.MockConfig
-import io.github.luo5.mistcompass.util.CoordinateConverter
+import io.github.luo5.mistcompass.util.MockLocationFactory
 import io.github.luo5.mistcompass.util.SafeReflection
 import de.robv.android.xposed.XC_MethodHook
 import java.lang.ref.WeakReference
@@ -19,9 +19,8 @@ import java.lang.reflect.InvocationTargetException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
-import java.util.concurrent.ThreadLocalRandom
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * system_server 定位服务拦截器：
@@ -52,10 +51,30 @@ object LocationHooker {
     )
 
     private val activeRegistrations = ConcurrentHashMap<Int, ActiveRegEntry>()
-    private val pusherStarted = AtomicBoolean(false)
+    private val idleTicks = AtomicInteger(0)
+    private const val MAX_IDLE_TICKS = 15
+
+    @Volatile
+    var verboseLocationLogs: Boolean = false
 
     @Volatile
     private var pusherScheduler: ScheduledExecutorService? = null
+
+    private fun logCoordSummary(lat: Double, lng: Double): String {
+        return if (verboseLocationLogs) {
+            String.format(java.util.Locale.US, "(%.6f, %.6f)", lat, lng)
+        } else {
+            MockLocationFactory.coarseCoordText(lat, lng)
+        }
+    }
+
+    private fun logPkgSummary(pkgName: String?): String {
+        return if (verboseLocationLogs) {
+            pkgName.orEmpty()
+        } else {
+            if (pkgName.isNullOrBlank()) "<none>" else "<pkg>"
+        }
+    }
 
     fun hook(classLoader: ClassLoader?) {
         SafeReflection.safeRun("LocationHooker.hook") {
@@ -71,7 +90,11 @@ object LocationHooker {
                 SafeReflection.logWarn("LocationProviderManager not found; falling back to legacy LocationManagerService.")
             }
 
-            hookLegacyLocationManagerService(classLoader, hookReceiver = (modernHookCount == 0))
+            if (modernHookCount == 0) {
+                hookLegacyLocationManagerService(classLoader, hookReceiver = true)
+            } else {
+                SafeReflection.logInfo("Modern LPM hooks installed ($modernHookCount); skipping legacy LMS hooks.")
+            }
         }
     }
 
@@ -83,7 +106,8 @@ object LocationHooker {
         val baseName = providerManagerClass.name
 
         // 1. 拦截位置下发过滤与投递：Registration.acceptLocationChange(LocationResult)
-        //    同时跟踪 onActive / onInactive / onUnregister，用于无卫星信号时的主动位置分发
+        //    生命周期回调仅挂钩基类 $Registration（缺失时再兜底子类），避免父类/子类重复触发 onActive
+        var lifecycleHooked = false
         for (suffix in REGISTRATION_CLASS_SUFFIXES) {
             val regClass = SafeReflection.findClassOrNull(baseName + suffix, classLoader) ?: continue
             hookCount += SafeReflection.hookAllMethodsSafe(
@@ -95,33 +119,39 @@ object LocationHooker {
                     }
                 }
             )
-            hookCount += SafeReflection.hookAllMethodsSafe(
-                regClass,
-                "onActive",
-                object : SafeReflection.SafeMethodHook("LPM.onActive") {
-                    override fun onAfter(param: MethodHookParam) {
-                        handleRegistrationActive(param.thisObject)
+            if (!lifecycleHooked || suffix == "\$Registration") {
+                val activeCount = SafeReflection.hookAllMethodsSafe(
+                    regClass,
+                    "onActive",
+                    object : SafeReflection.SafeMethodHook("LPM.onActive") {
+                        override fun onAfter(param: MethodHookParam) {
+                            handleRegistrationActive(param.thisObject)
+                        }
                     }
-                }
-            )
-            hookCount += SafeReflection.hookAllMethodsSafe(
-                regClass,
-                "onInactive",
-                object : SafeReflection.SafeMethodHook("LPM.onInactive") {
-                    override fun onAfter(param: MethodHookParam) {
-                        param.thisObject?.let { activeRegistrations.remove(System.identityHashCode(it)) }
+                )
+                hookCount += activeCount
+                hookCount += SafeReflection.hookAllMethodsSafe(
+                    regClass,
+                    "onInactive",
+                    object : SafeReflection.SafeMethodHook("LPM.onInactive") {
+                        override fun onAfter(param: MethodHookParam) {
+                            param.thisObject?.let { activeRegistrations.remove(System.identityHashCode(it)) }
+                        }
                     }
-                }
-            )
-            hookCount += SafeReflection.hookAllMethodsSafe(
-                regClass,
-                "onUnregister",
-                object : SafeReflection.SafeMethodHook("LPM.onUnregister") {
-                    override fun onAfter(param: MethodHookParam) {
-                        param.thisObject?.let { activeRegistrations.remove(System.identityHashCode(it)) }
+                )
+                hookCount += SafeReflection.hookAllMethodsSafe(
+                    regClass,
+                    "onUnregister",
+                    object : SafeReflection.SafeMethodHook("LPM.onUnregister") {
+                        override fun onAfter(param: MethodHookParam) {
+                            param.thisObject?.let { activeRegistrations.remove(System.identityHashCode(it)) }
+                        }
                     }
+                )
+                if (activeCount > 0) {
+                    lifecycleHooked = true
                 }
-            )
+            }
         }
 
         // 2. 拦截缓存读取：LocationProviderManager.getLastLocation(...)
@@ -159,14 +189,14 @@ object LocationHooker {
                     if (config.workMode != ConfigManager.WorkMode.LSPOSED || !config.enabled || !config.isCoordinateReady()) return
                     if (!PackageUidResolver.isCallingUidTarget(config)) return
 
-                    val original = param.result as? Location
-                    val provider = original?.provider
+                    val original = param.result as? Location ?: return
+                    val provider = original.provider
                         ?: extractProviderFromArgs(param.args)
                         ?: LocationManager.GPS_PROVIDER
                     val mock = buildMockLocation(provider, config, original)
                     param.result = mock
                     SafeReflection.logHitThrottled("LMS.getLastLocation:${Binder.getCallingUid()}") {
-                        "LMS.getLastLocation uid=${Binder.getCallingUid()} -> (${mock.latitude}, ${mock.longitude})"
+                        "LMS.getLastLocation uid=${Binder.getCallingUid()} -> ${logCoordSummary(mock.latitude, mock.longitude)}"
                     }
                 }
             }
@@ -225,8 +255,8 @@ object LocationHooker {
                 val mockedResult = buildMockLocationResult(arg, config)
                 if (mockedResult != null) {
                     args[i] = mockedResult
-                    SafeReflection.logHitThrottled("LPM.acceptLocationChange:$uid:$pkgName") {
-                        "LPM.acceptLocationChange uid=$uid pkg=$pkgName -> wgs84=(${config.wgs84Lat}, ${config.wgs84Lng})"
+                    SafeReflection.logHitThrottled("LPM.acceptLocationChange:$uid") {
+                        "LPM.acceptLocationChange uid=$uid pkg=${logPkgSummary(pkgName)} -> wgs84=${logCoordSummary(config.wgs84Lat, config.wgs84Lng)}"
                     }
                 }
                 return
@@ -237,8 +267,8 @@ object LocationHooker {
                     arg
                 )
                 args[i] = mock
-                SafeReflection.logHitThrottled("LPM.acceptLocationChange.Loc:$uid:$pkgName") {
-                    "LPM.acceptLocationChange(Location) uid=$uid pkg=$pkgName -> (${mock.latitude}, ${mock.longitude})"
+                SafeReflection.logHitThrottled("LPM.acceptLocationChange.Loc:$uid") {
+                    "LPM.acceptLocationChange(Location) uid=$uid pkg=${logPkgSummary(pkgName)} -> ${logCoordSummary(mock.latitude, mock.longitude)}"
                 }
                 return
             }
@@ -254,114 +284,83 @@ object LocationHooker {
         val uid = argUid ?: Binder.getCallingUid()
         if (!PackageUidResolver.isUidOrPackageTarget(uid, argPkg, config)) return
 
-        val original = param.result as? Location
-        val provider = original?.provider
+        val original = param.result as? Location ?: return
+        val provider = original.provider
             ?: (SafeReflection.callMethodOrNull(param.thisObject, "getName") as? String)
             ?: (SafeReflection.getFieldValueOrNull(param.thisObject, "mName") as? String)
             ?: LocationManager.GPS_PROVIDER
 
         val mock = buildMockLocation(provider, config, original)
         param.result = mock
-        SafeReflection.logHitThrottled("LPM.getLastLocation:$uid:$argPkg") {
-            "LPM.getLastLocation uid=$uid pkg=$argPkg provider=$provider -> (${mock.latitude}, ${mock.longitude})"
+        SafeReflection.logHitThrottled("LPM.getLastLocation:$uid") {
+            "LPM.getLastLocation uid=$uid pkg=${logPkgSummary(argPkg)} provider=$provider -> ${logCoordSummary(mock.latitude, mock.longitude)}"
         }
     }
 
     /**
      * 构造全新的 android.location.Location 实例，绝不修改传入的模板对象。
+     * 始终使用用户配置的海拔高度与抖动，不再继承真实硬件 template.altitude。
      */
     fun buildMockLocation(
         provider: String,
         config: MockConfig,
-        template: Location? = null
+        @Suppress("UNUSED_PARAMETER") template: Location? = null
     ): Location {
         val safeProvider = provider.ifBlank { LocationManager.GPS_PROVIDER }
         val mock = Location(safeProvider)
-        val rng = ThreadLocalRandom.current()
+        val elapsedRouteSec = MockLocationFactory.computeElapsedRouteSeconds(
+            config = config,
+            nowWallMs = System.currentTimeMillis(),
+            nowElapsedMs = SystemClock.elapsedRealtime()
+        )
+        val sample = MockLocationFactory.computeSample(safeProvider, config, elapsedRouteSec)
 
-        if (config.isRouteReady()) {
-            val elapsedSec = ((System.currentTimeMillis() - config.routeStartTimeMs).coerceAtLeast(0L)) / 1000.0
-            val routePt = CoordinateConverter.interpolateRoutePosition(
-                config.routeStartWgsLat,
-                config.routeStartWgsLng,
-                config.routeEndWgsLat,
-                config.routeEndWgsLng,
-                config.routeSpeedMps,
-                elapsedSec,
-                config.routeLoopMode
-            )
-            val jittered = CoordinateConverter.applyRandomJitter(
-                routePt.lat,
-                routePt.lng,
-                config.jitterMeters.coerceAtMost(1.2)
-            )
-            mock.latitude = jittered.lat
-            mock.longitude = jittered.lng
-            mock.speed = if (routePt.speedMps > 0f) {
-                routePt.speedMps * (0.95f + rng.nextFloat() * 0.10f)
-            } else {
-                0.0f
-            }
-            mock.bearing = routePt.bearingDegrees
-        } else {
-            val jittered = CoordinateConverter.applyRandomJitter(
-                config.wgs84Lat,
-                config.wgs84Lng,
-                config.jitterMeters
-            )
-            mock.latitude = jittered.lat
-            mock.longitude = jittered.lng
-            mock.speed = 0.0f
-            mock.bearing = 0.0f
-        }
-
-        val accMin = config.accuracyMinMeters
-        val accMax = config.accuracyMaxMeters.coerceAtLeast(accMin)
-        val accuracy = if (accMax > accMin) {
-            accMin + rng.nextFloat() * (accMax - accMin)
-        } else {
-            accMin
-        }
-        mock.accuracy = accuracy
-
-        val altJitter = (rng.nextDouble() - 0.5) * 0.6
-        mock.altitude = (template?.takeIf { it.hasAltitude() }?.altitude ?: config.altitudeMeters) + altJitter
-
+        mock.latitude = sample.latitude
+        mock.longitude = sample.longitude
+        mock.speed = sample.speedMps
+        mock.bearing = sample.bearingDegrees
+        mock.accuracy = sample.accuracyMeters
+        mock.altitude = sample.altitudeMeters
         mock.time = System.currentTimeMillis()
         mock.elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos()
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            mock.verticalAccuracyMeters = (accuracy * 1.2f).coerceAtLeast(3.0f)
+            mock.verticalAccuracyMeters = (sample.accuracyMeters * 1.2f).coerceAtLeast(3.0f)
             mock.speedAccuracyMetersPerSecond = if (mock.speed > 0f) 0.5f else 0.1f
             mock.bearingAccuracyDegrees = if (mock.speed > 0f) 8.0f else 15.0f
         }
 
         val extras = Bundle()
-        if (safeProvider == LocationManager.GPS_PROVIDER) {
-            extras.putInt("satellites", rng.nextInt(9, 16))
+        if (sample.satellites != null) {
+            extras.putInt("satellites", sample.satellites)
         }
         mock.extras = extras
 
-        if (config.stripMockFlags) {
-            stripMockFlags(mock)
-        }
+        applyMockFlags(mock, preserveMockFlag = sample.preserveMockFlag)
         return mock
     }
 
     /**
-     * 通过反射创建全新的 android.location.LocationResult，保持原始 Provider 类型。
+     * 通过反射创建全新的 android.location.LocationResult，保留原始列表全部元素数量与 Provider 类型。
      */
     fun buildMockLocationResult(originalResult: Any, config: MockConfig): Any? {
         val list = SafeReflection.callMethodOrNull(originalResult, "asList") as? List<*>
-        val templateLoc = list?.firstOrNull() as? Location
-        val provider = templateLoc?.provider ?: LocationManager.GPS_PROVIDER
-        val mockLoc = buildMockLocation(provider, config, templateLoc)
+        val mockList: List<Location> = if (!list.isNullOrEmpty()) {
+            list.map { item ->
+                val tpl = item as? Location
+                val provider = tpl?.provider ?: LocationManager.GPS_PROVIDER
+                buildMockLocation(provider, config, tpl)
+            }
+        } else {
+            listOf(buildMockLocation(LocationManager.GPS_PROVIDER, config, null))
+        }
 
         val resultClass = originalResult.javaClass
-        return SafeReflection.callStaticMethodOrNull(resultClass, "create", listOf(mockLoc))
-            ?: SafeReflection.callStaticMethodOrNull(resultClass, "create", arrayOf(mockLoc))
-            ?: SafeReflection.callStaticMethodOrNull(resultClass, "wrap", listOf(mockLoc))
-            ?: SafeReflection.callStaticMethodOrNull(resultClass, "wrap", arrayOf(mockLoc))
+        val array = mockList.toTypedArray()
+        return SafeReflection.callStaticMethodOrNull(resultClass, "create", mockList)
+            ?: SafeReflection.callStaticMethodOrNull(resultClass, "create", array)
+            ?: SafeReflection.callStaticMethodOrNull(resultClass, "wrap", mockList)
+            ?: SafeReflection.callStaticMethodOrNull(resultClass, "wrap", array)
     }
 
     private fun createMockLocationResult(
@@ -383,7 +382,7 @@ object LocationHooker {
     private fun handleRegistrationActive(reg: Any?) {
         if (reg == null) return
         val config = ConfigManager.HookConfigStore.getConfig()
-        if (config.workMode != ConfigManager.WorkMode.LSPOSED) return
+        if (config.workMode != ConfigManager.WorkMode.LSPOSED || !config.enabled || !config.isCoordinateReady()) return
         val (uid, pkgName) = extractIdentityFromHolder(reg)
         if (!PackageUidResolver.isTargetPackage(uid, pkgName, config)) return
 
@@ -397,7 +396,10 @@ object LocationHooker {
         val isSingleShot = reg.javaClass.name.contains("GetCurrentLocation")
         val key = System.identityHashCode(reg)
         val entry = ActiveRegEntry(WeakReference(reg), uid, pkgName, provider, isSingleShot)
-        activeRegistrations[key] = entry
+        if (activeRegistrations.put(key, entry) != null) {
+            return
+        }
+        idleTicks.set(0)
 
         val scheduler = ensurePusherStarted()
         scheduler.schedule(
@@ -408,8 +410,9 @@ object LocationHooker {
     }
 
     private fun ensurePusherStarted(): ScheduledExecutorService {
-        pusherScheduler?.let { return it }
-        if (pusherStarted.compareAndSet(false, true)) {
+        pusherScheduler?.takeIf { !it.isShutdown }?.let { return it }
+        synchronized(this) {
+            pusherScheduler?.takeIf { !it.isShutdown }?.let { return it }
             val exec = Executors.newSingleThreadScheduledExecutor { r ->
                 Thread(r, "MistCompass-Pusher").apply { isDaemon = true }
             }
@@ -422,14 +425,33 @@ object LocationHooker {
             pusherScheduler = exec
             return exec
         }
-        return pusherScheduler ?: Executors.newSingleThreadScheduledExecutor { r ->
-            Thread(r, "MistCompass-Pusher-Fallback").apply { isDaemon = true }
+    }
+
+    private fun shutdownPusherIfIdleLocked() {
+        synchronized(this) {
+            if (activeRegistrations.isEmpty()) {
+                pusherScheduler?.shutdownNow()
+                pusherScheduler = null
+                idleTicks.set(0)
+            }
         }
     }
 
     private fun pushAllActiveRegistrations() {
         SafeReflection.safeRun("LocationHooker.pushAllActiveRegistrations") {
-            if (activeRegistrations.isEmpty()) return@safeRun
+            val config = ConfigManager.HookConfigStore.getConfig()
+            if (config.workMode != ConfigManager.WorkMode.LSPOSED || !config.enabled || !config.isCoordinateReady()) {
+                activeRegistrations.clear()
+                shutdownPusherIfIdleLocked()
+                return@safeRun
+            }
+            if (activeRegistrations.isEmpty()) {
+                if (idleTicks.incrementAndGet() >= MAX_IDLE_TICKS) {
+                    shutdownPusherIfIdleLocked()
+                }
+                return@safeRun
+            }
+            idleTicks.set(0)
             for ((key, entry) in activeRegistrations.entries) {
                 pushToRegistration(key, entry)
             }
@@ -472,10 +494,7 @@ object LocationHooker {
                 deliverMethod.isAccessible = true
                 deliverMethod.invoke(transport, mockResult, null)
                 SafeReflection.logHitThrottled("LPM.activePush:${entry.uid}:${entry.provider}") {
-                    "Pushed mock location to uid=${entry.uid} pkg=${entry.pkgName} provider=${entry.provider} -> wgs84=(${mockLoc.latitude}, ${mockLoc.longitude}) speed=${mockLoc.speed} bearing=${mockLoc.bearing} route=${config.isRouteReady()}"
-                }
-                if (entry.isSingleShot) {
-                    activeRegistrations.remove(key)
+                    "Pushed mock location to uid=${entry.uid} pkg=${logPkgSummary(entry.pkgName)} provider=${entry.provider} -> wgs84=${logCoordSummary(mockLoc.latitude, mockLoc.longitude)} speed=${mockLoc.speed} bearing=${mockLoc.bearing} route=${config.isRouteReady()}"
                 }
             } catch (ite: InvocationTargetException) {
                 if (ite.cause is DeadObjectException) {
@@ -483,14 +502,20 @@ object LocationHooker {
                 } else {
                     SafeReflection.logError("deliverOnLocationChanged invocation failed", ite.cause ?: ite)
                 }
+            } catch (t: Throwable) {
+                SafeReflection.logError("deliverOnLocationChanged failed", t)
+            } finally {
+                if (entry.isSingleShot) {
+                    activeRegistrations.remove(key)
+                }
             }
         }
     }
 
-    private fun stripMockFlags(location: Location) {
+    private fun applyMockFlags(location: Location, preserveMockFlag: Boolean) {
         // Android 12+ (@SystemApi setMock) & Android <= 11 (setIsFromMockProvider)
-        SafeReflection.callMethodOrNull(location, "setMock", false)
-        SafeReflection.callMethodOrNull(location, "setIsFromMockProvider", false)
+        SafeReflection.callMethodOrNull(location, "setMock", preserveMockFlag)
+        SafeReflection.callMethodOrNull(location, "setIsFromMockProvider", preserveMockFlag)
     }
 
     private fun extractIdentityFromHolder(holder: Any?): Pair<Int?, String?> {

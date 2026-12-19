@@ -38,6 +38,7 @@ class StatusCompanion(
     private var currentState: State = State.IDLE
     private var revertRunnable: Runnable? = null
     private var pulseAnimator: ObjectAnimator? = null
+    private var bubbleSeq: Long = 0L
 
     private val statusTips = listOf(
         "位置服务已就绪",
@@ -83,7 +84,7 @@ class StatusCompanion(
 
         if (showBubble && !message.isNullOrBlank()) {
             showSpeechBubble(message)
-        } else if (!showBubble) {
+        } else {
             hideSpeechBubble()
         }
 
@@ -111,6 +112,12 @@ class StatusCompanion(
     }
 
     fun showSpeechBubble(message: String) {
+        if (message.isBlank()) {
+            hideSpeechBubble()
+            return
+        }
+        val seq = ++bubbleSeq
+        bubbleView.animate().cancel()
         bubbleView.text = message
         bubbleView.visibility = View.VISIBLE
         bubbleView.alpha = 0f
@@ -120,21 +127,35 @@ class StatusCompanion(
             .translationY(0f)
             .setDuration(240L)
             .setInterpolator(AccelerateDecelerateInterpolator())
+            .withEndAction {
+                if (seq == bubbleSeq) {
+                    bubbleView.alpha = 1f
+                    bubbleView.translationY = 0f
+                }
+            }
             .start()
     }
 
     fun hideSpeechBubble() {
+        val seq = ++bubbleSeq
+        bubbleView.animate().cancel()
+        if (bubbleView.visibility == View.GONE) return
         bubbleView.animate()
             .alpha(0f)
             .translationY(10f)
             .setDuration(180L)
             .withEndAction {
-                bubbleView.visibility = View.GONE
+                if (seq == bubbleSeq) {
+                    bubbleView.visibility = View.GONE
+                }
             }
             .start()
     }
 
     fun onDestroy() {
+        bubbleSeq++
+        avatarView.animate().cancel()
+        bubbleView.animate().cancel()
         pulseAnimator?.cancel()
         revertRunnable?.let { mainHandler.removeCallbacks(it) }
     }

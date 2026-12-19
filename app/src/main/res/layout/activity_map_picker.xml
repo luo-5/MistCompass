@@ -19,7 +19,7 @@
         android:layout_height="wrap_content"
         android:layout_gravity="top"
         android:layout_marginHorizontal="12dp"
-        android:layout_marginTop="36dp"
+        android:layout_marginTop="12dp"
         android:background="@drawable/bg_glass_card"
         android:elevation="6dp"
         android:gravity="center_vertical"
@@ -30,15 +30,15 @@
         <!-- 返回圆钮 -->
         <ImageView
             android:id="@+id/btnMapBack"
-            android:layout_width="36dp"
-            android:layout_height="36dp"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:clickable="true"
+            android:contentDescription="@string/cd_back"
             android:focusable="true"
-            android:padding="6dp"
+            android:padding="12dp"
             android:src="?attr/homeAsUpIndicator"
-            app:tint="@color/text_bright"
-            tools:ignore="ContentDescription" />
+            app:tint="@color/text_bright" />
 
         <!-- 紧凑分段瓦片切换 -->
         <com.google.android.material.button.MaterialButtonToggleGroup

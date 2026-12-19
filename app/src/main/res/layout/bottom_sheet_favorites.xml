@@ -51,8 +51,10 @@
 
     <FrameLayout
         android:layout_width="match_parent"
-        android:layout_height="320dp"
-        android:layout_marginTop="10dp">
+        android:layout_height="0dp"
+        android:layout_marginTop="10dp"
+        android:layout_weight="1"
+        android:minHeight="140dp">
 
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/rvFavorites"
@@ -84,7 +86,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
-                android:text="暂无收藏地点，可在主页或地图上添加"
+                android:text="@string/msg_favorites_empty"
                 android:textColor="@color/text_muted"
                 android:textSize="13sp" />
         </LinearLayout>

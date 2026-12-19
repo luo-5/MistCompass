@@ -15,8 +15,10 @@ import io.github.luo5.mistcompass.config.FavoriteLocationStore
 import io.github.luo5.mistcompass.config.FavoriteLocationStore.FavoriteLocation
 import io.github.luo5.mistcompass.databinding.BottomSheetFavoritesBinding
 import io.github.luo5.mistcompass.databinding.ItemFavoriteLocationBinding
+import io.github.luo5.mistcompass.util.CoordinateConverter
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.snackbar.Snackbar
 import java.util.Locale
 
 object FavoritesDialog {
@@ -54,23 +56,34 @@ object FavoritesDialog {
                 onApply(fav)
                 bottomSheet.dismiss()
             },
-            onSetStart = { fav ->
-                onSetStart?.invoke(fav)
-                bottomSheet.dismiss()
+            onSetStart = onSetStart?.let { cb ->
+                { fav ->
+                    cb(fav)
+                    bottomSheet.dismiss()
+                }
             },
-            onSetEnd = { fav ->
-                onSetEnd?.invoke(fav)
-                bottomSheet.dismiss()
+            onSetEnd = onSetEnd?.let { cb ->
+                { fav ->
+                    cb(fav)
+                    bottomSheet.dismiss()
+                }
             },
             onDelete = { fav ->
-                FavoriteLocationStore.delete(activity, fav.id)
-                val idx = list.indexOfFirst { it.id == fav.id }
-                if (idx >= 0) {
-                    list.removeAt(idx)
-                    adapter.notifyItemRemoved(idx)
-                }
-                updateEmptyState()
-                onFavoritesChanged?.invoke()
+                MaterialAlertDialogBuilder(activity)
+                    .setTitle(R.string.title_delete_favorite)
+                    .setMessage(activity.getString(R.string.msg_delete_favorite_confirm, fav.name))
+                    .setNegativeButton(R.string.btn_cancel, null)
+                    .setPositiveButton(R.string.btn_delete) { _, _ ->
+                        FavoriteLocationStore.delete(activity, fav.id)
+                        val idx = list.indexOfFirst { it.id == fav.id }
+                        if (idx >= 0) {
+                            list.removeAt(idx)
+                            adapter.notifyItemRemoved(idx)
+                        }
+                        updateEmptyState()
+                        onFavoritesChanged?.invoke()
+                    }
+                    .show()
             }
         )
 
@@ -102,28 +115,50 @@ object FavoritesDialog {
         crs: ConfigManager.CoordSystem,
         onAdded: (FavoriteLocation) -> Unit
     ) {
+        if (!CoordinateConverter.isValidCoordinate(lat, lng)) {
+            Snackbar.make(
+                activity.findViewById(android.R.id.content),
+                R.string.msg_invalid_coords,
+                Snackbar.LENGTH_SHORT
+            ).show()
+            return
+        }
         val input = EditText(activity).apply {
             hint = activity.getString(R.string.hint_favorite_name)
             setSingleLine(true)
         }
-        MaterialAlertDialogBuilder(activity)
+        val dialog = MaterialAlertDialogBuilder(activity)
             .setTitle(R.string.title_add_favorite)
             .setMessage(String.format(Locale.ROOT, "当前坐标 (%s): %.6f, %.6f", crs.name, lat, lng))
             .setView(input)
-            .setPositiveButton(R.string.btn_confirm) { _, _ ->
-                val name = input.text?.toString()?.trim().orEmpty()
-                val item = FavoriteLocationStore.add(activity, name, lat, lng, crs)
-                onAdded(item)
-            }
+            .setPositiveButton(R.string.btn_confirm, null)
             .setNegativeButton(R.string.btn_cancel, null)
-            .show()
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                if (!CoordinateConverter.isValidCoordinate(lat, lng)) {
+                    input.error = activity.getString(R.string.msg_invalid_coords)
+                    return@setOnClickListener
+                }
+                val name = input.text?.toString()?.trim().orEmpty()
+                val item = try {
+                    FavoriteLocationStore.add(activity, name, lat, lng, crs)
+                } catch (_: Throwable) {
+                    input.error = activity.getString(R.string.msg_invalid_coords)
+                    return@setOnClickListener
+                }
+                onAdded(item)
+                dialog.dismiss()
+            }
+        }
+        dialog.show()
     }
 
     private class FavAdapter(
         private val items: List<FavoriteLocation>,
         private val onApply: (FavoriteLocation) -> Unit,
-        private val onSetStart: (FavoriteLocation) -> Unit,
-        private val onSetEnd: (FavoriteLocation) -> Unit,
+        private val onSetStart: ((FavoriteLocation) -> Unit)?,
+        private val onSetEnd: ((FavoriteLocation) -> Unit)?,
         private val onDelete: (FavoriteLocation) -> Unit
     ) : RecyclerView.Adapter<FavAdapter.ViewHolder>() {
 
@@ -151,8 +186,20 @@ object FavoritesDialog {
             )
 
             holder.binding.btnFavApply.setOnClickListener { onApply(item) }
-            holder.binding.btnFavSetStart.setOnClickListener { onSetStart(item) }
-            holder.binding.btnFavSetEnd.setOnClickListener { onSetEnd(item) }
+            if (onSetStart != null) {
+                holder.binding.btnFavSetStart.visibility = View.VISIBLE
+                holder.binding.btnFavSetStart.setOnClickListener { onSetStart.invoke(item) }
+            } else {
+                holder.binding.btnFavSetStart.visibility = View.GONE
+                holder.binding.btnFavSetStart.setOnClickListener(null)
+            }
+            if (onSetEnd != null) {
+                holder.binding.btnFavSetEnd.visibility = View.VISIBLE
+                holder.binding.btnFavSetEnd.setOnClickListener { onSetEnd.invoke(item) }
+            } else {
+                holder.binding.btnFavSetEnd.visibility = View.GONE
+                holder.binding.btnFavSetEnd.setOnClickListener(null)
+            }
             holder.binding.btnFavDelete.setOnClickListener { onDelete(item) }
         }
 

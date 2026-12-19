@@ -23,11 +23,11 @@ import io.github.luo5.mistcompass.R
 import io.github.luo5.mistcompass.config.ConfigManager
 import io.github.luo5.mistcompass.config.ConfigManager.MockConfig
 import io.github.luo5.mistcompass.ui.MainActivity
-import io.github.luo5.mistcompass.util.CoordinateConverter
+import io.github.luo5.mistcompass.util.MockLocationFactory
 import java.util.Locale
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
-import java.util.concurrent.ThreadLocalRandom
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -39,33 +39,13 @@ import java.util.concurrent.atomic.AtomicInteger
 class StandaloneLocationService : Service() {
 
     private var scheduler: ScheduledExecutorService? = null
-    private val activeProviders = ArrayList<String>()
+    private val activeProviders = CopyOnWriteArrayList<String>()
     private val tickCounter = AtomicInteger(0)
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) {
-            val cfg = ConfigManager.AppConfigStore.load(this)
-            if (cfg.enabled) {
-                ConfigManager.AppConfigStore.save(this, cfg.copy(enabled = false))
-            }
-            isRunning = false
-            notifyStateChanged(running = false, enabled = false)
-            stopSelf()
-            return START_NOT_STICKY
-        }
-
-        val config = ConfigManager.AppConfigStore.load(this)
-        if (!config.enabled || config.workMode != ConfigManager.WorkMode.STANDALONE || !config.isCoordinateReady()) {
-            isRunning = false
-            notifyStateChanged(running = false, enabled = config.enabled)
-            stopSelf()
-            return START_NOT_STICKY
-        }
-
+    private fun startForegroundSafely(notification: Notification) {
         ensureNotificationChannel()
-        val notification = buildNotification(config, null)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(
                 NOTIFICATION_ID,
@@ -75,6 +55,53 @@ class StandaloneLocationService : Service() {
         } else {
             startForeground(NOTIFICATION_ID, notification)
         }
+    }
+
+    private fun buildPlaceholderStopNotification(): Notification {
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_nav_location)
+            .setContentTitle("晨雾罗盘 · 正在停止服务")
+            .setSilent(true)
+            .setOnlyAlertOnce(true)
+            .build()
+    }
+
+    private fun stopForegroundAndSelf() {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+            } else {
+                @Suppress("DEPRECATION")
+                stopForeground(true)
+            }
+        } catch (_: Throwable) {
+        }
+        stopSelf()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            startForegroundSafely(buildPlaceholderStopNotification())
+            val cfg = ConfigManager.AppConfigStore.load(this)
+            if (cfg.enabled) {
+                ConfigManager.AppConfigStore.save(this, cfg.copy(enabled = false))
+            }
+            isRunning = false
+            notifyStateChanged(running = false, enabled = false)
+            stopForegroundAndSelf()
+            return START_NOT_STICKY
+        }
+
+        val config = ConfigManager.AppConfigStore.load(this)
+        if (!config.enabled || config.workMode != ConfigManager.WorkMode.STANDALONE || !config.isCoordinateReady()) {
+            startForegroundSafely(buildPlaceholderStopNotification())
+            isRunning = false
+            notifyStateChanged(running = false, enabled = config.enabled)
+            stopForegroundAndSelf()
+            return START_NOT_STICKY
+        }
+
+        startForegroundSafely(buildNotification(config, null))
 
         // 若已在运行且 TestProvider 正常，则直接热刷新配置，避免断流间隙
         if (activeProviders.isEmpty()) {
@@ -85,7 +112,7 @@ class StandaloneLocationService : Service() {
             ConfigManager.AppConfigStore.save(this, config.copy(enabled = false))
             isRunning = false
             notifyStateChanged(running = false, enabled = false, permissionFailed = true)
-            stopSelf()
+            stopForegroundAndSelf()
             return START_NOT_STICKY
         }
 
@@ -100,9 +127,16 @@ class StandaloneLocationService : Service() {
     override fun onDestroy() {
         val wasRunning = isRunning
         isRunning = false
-        scheduler?.shutdownNow()
+        val exec = scheduler
         scheduler = null
+        exec?.shutdownNow()
+        try {
+            exec?.awaitTermination(300, TimeUnit.MILLISECONDS)
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+        }
         cleanupTestProviders()
+        (getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)?.cancel(NOTIFICATION_ID)
         if (wasRunning) {
             val cfg = ConfigManager.AppConfigStore.load(this)
             notifyStateChanged(running = false, enabled = cfg.enabled)
@@ -189,36 +223,45 @@ class StandaloneLocationService : Service() {
 
     private fun pushTick() {
         try {
-            val config = ConfigManager.AppConfigStore.load(this)
+            if (!isRunning || Thread.currentThread().isInterrupted) return
+            val config = ConfigManager.AppConfigStore.loadPrivate(this)
             if (!config.enabled || config.workMode != ConfigManager.WorkMode.STANDALONE || !config.isCoordinateReady()) {
-                stopSelf()
+                isRunning = false
+                stopForegroundAndSelf()
                 return
             }
             val lm = getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return
             var latestGpsLoc: Location? = null
+            var fallbackLoc: Location? = null
             for (provider in activeProviders.toList()) {
+                if (!isRunning || Thread.currentThread().isInterrupted) return
                 val loc = buildStandaloneLocation(provider, config)
                 try {
                     lm.setTestProviderLocation(provider, loc)
                     if (provider == LocationManager.GPS_PROVIDER) {
                         latestGpsLoc = loc
+                    } else if (fallbackLoc == null) {
+                        fallbackLoc = loc
                     }
                 } catch (_: SecurityException) {
                     // 运行期间被撤销了模拟位置权限，立刻干净退出
                     ConfigManager.AppConfigStore.save(this, config.copy(enabled = false))
                     isRunning = false
                     notifyStateChanged(running = false, enabled = false, permissionFailed = true)
-                    stopSelf()
+                    stopForegroundAndSelf()
                     return
                 } catch (_: Throwable) {
                 }
             }
 
-            // 每 5 秒在动态轨迹模式下刷新一次状态栏实时坐标
+            // 每 5 秒在动态轨迹模式下刷新一次状态栏实时坐标（优先 GPS，回退首个成功推送的 provider）
             val tick = tickCounter.incrementAndGet()
-            if (config.isRouteReady() && latestGpsLoc != null && tick % 5 == 0) {
+            val notifyLoc = latestGpsLoc ?: fallbackLoc
+            if (isRunning && !Thread.currentThread().isInterrupted &&
+                config.isRouteReady() && notifyLoc != null && tick % 5 == 0
+            ) {
                 val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-                nm?.notify(NOTIFICATION_ID, buildNotification(config, latestGpsLoc))
+                nm?.notify(NOTIFICATION_ID, buildNotification(config, notifyLoc))
             }
         } catch (_: Throwable) {
         }
@@ -226,56 +269,30 @@ class StandaloneLocationService : Service() {
 
     private fun buildStandaloneLocation(provider: String, config: MockConfig): Location {
         val loc = Location(provider)
-        val rng = ThreadLocalRandom.current()
+        val elapsedRouteSec = MockLocationFactory.computeElapsedRouteSeconds(
+            config = config,
+            nowWallMs = System.currentTimeMillis(),
+            nowElapsedMs = SystemClock.elapsedRealtime()
+        )
+        val sample = MockLocationFactory.computeSample(provider, config, elapsedRouteSec)
 
-        if (config.isRouteReady()) {
-            val elapsedSec = ((System.currentTimeMillis() - config.routeStartTimeMs).coerceAtLeast(0L)) / 1000.0
-            val pt = CoordinateConverter.interpolateRoutePosition(
-                config.routeStartWgsLat,
-                config.routeStartWgsLng,
-                config.routeEndWgsLat,
-                config.routeEndWgsLng,
-                config.routeSpeedMps,
-                elapsedSec,
-                config.routeLoopMode
-            )
-            val jittered = CoordinateConverter.applyRandomJitter(
-                pt.lat,
-                pt.lng,
-                config.jitterMeters.coerceAtMost(1.2)
-            )
-            loc.latitude = jittered.lat
-            loc.longitude = jittered.lng
-            loc.speed = if (pt.speedMps > 0f) pt.speedMps * (0.95f + rng.nextFloat() * 0.10f) else 0.0f
-            loc.bearing = pt.bearingDegrees
-        } else {
-            val jittered = CoordinateConverter.applyRandomJitter(
-                config.wgs84Lat,
-                config.wgs84Lng,
-                config.jitterMeters
-            )
-            loc.latitude = jittered.lat
-            loc.longitude = jittered.lng
-            loc.speed = 0.0f
-            loc.bearing = 0.0f
-        }
-
-        val accMin = config.accuracyMinMeters
-        val accMax = config.accuracyMaxMeters.coerceAtLeast(accMin)
-        val accuracy = if (accMax > accMin) accMin + rng.nextFloat() * (accMax - accMin) else accMin
-        loc.accuracy = accuracy
-        loc.altitude = config.altitudeMeters + (rng.nextDouble() - 0.5) * 0.6
+        loc.latitude = sample.latitude
+        loc.longitude = sample.longitude
+        loc.speed = sample.speedMps
+        loc.bearing = sample.bearingDegrees
+        loc.accuracy = sample.accuracyMeters
+        loc.altitude = sample.altitudeMeters
         loc.time = System.currentTimeMillis()
         loc.elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos()
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            loc.verticalAccuracyMeters = (accuracy * 1.2f).coerceAtLeast(3.0f)
+            loc.verticalAccuracyMeters = (sample.accuracyMeters * 1.2f).coerceAtLeast(3.0f)
             loc.speedAccuracyMetersPerSecond = if (loc.speed > 0f) 0.5f else 0.1f
             loc.bearingAccuracyDegrees = if (loc.speed > 0f) 8.0f else 15.0f
         }
 
-        if (provider == LocationManager.GPS_PROVIDER) {
-            loc.extras = Bundle().apply { putInt("satellites", rng.nextInt(9, 16)) }
+        if (sample.satellites != null) {
+            loc.extras = Bundle().apply { putInt("satellites", sample.satellites) }
         }
         return loc
     }
@@ -296,10 +313,13 @@ class StandaloneLocationService : Service() {
     }
 
     private fun buildNotification(config: MockConfig, liveLoc: Location?): Notification {
+        val launchIntent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
         val openIntent = PendingIntent.getActivity(
             this,
             0,
-            Intent(this, MainActivity::class.java),
+            launchIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val stopIntent = PendingIntent.getService(
@@ -329,6 +349,7 @@ class StandaloneLocationService : Service() {
             .setContentTitle("晨雾罗盘 · 独立模式运行中")
             .setContentText(content)
             .setOngoing(true)
+            .setOnlyAlertOnce(true)
             .setContentIntent(openIntent)
             .addAction(0, "停止", stopIntent)
             .build()

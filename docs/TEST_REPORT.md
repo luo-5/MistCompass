@@ -1,9 +1,9 @@
 # MistCompass v0.0.1 真机回归测试报告（TEST_REPORT）
 
 > **测试日期：** 2026-12-14  
-> **测试版本：** `v0.0.1`（`versionCode = 1`，`io.github.luo5.mistcompass`，正式签名 Release APK）  
+> **测试版本：** `v0.0.1`（`versionCode = 1`，`io.github.luo5.mistcompass`，XML + ViewBinding，支持 Android 10–15）  
 > **测试真机：** Samsung Galaxy S10+（SCV42 / `beyond2qltekdi`，Android 14 / API 34，`1440×3040`，ADB 序列号已脱敏）  
-> **最终结论：** **全部核心项通过，0 崩溃，0 编译警告，具备发布条件。**
+> **说明：** 以下为首版发布期真机回归记录；2026-12 代码评审修复后的自动化单测与 JS/CDP 回归记录见主控评审文档（LSPosed 增强模式真机注入、`LocationHooker` 主动推送与 `StandaloneLocationService` 权限撤销等需在真实 Android/LSPosed 设备进一步复测）。
 
 ---
 

@@ -4,11 +4,13 @@ package io.github.luo5.mistcompass.ui
 
 import android.app.Activity
 import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
 import android.graphics.drawable.Drawable
 import android.os.Handler
 import android.os.Looper
 import android.text.Editable
 import android.text.TextWatcher
+import android.util.LruCache
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -21,7 +23,9 @@ import io.github.luo5.mistcompass.databinding.BottomSheetAppPickerBinding
 import io.github.luo5.mistcompass.databinding.ItemAppPickerBinding
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import java.util.Locale
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 object AppPickerDialog {
 
@@ -29,7 +33,7 @@ object AppPickerDialog {
         val appName: String,
         val packageName: String,
         val isSystemApp: Boolean,
-        val icon: Drawable?
+        val appInfo: ApplicationInfo
     )
 
     fun show(
@@ -74,7 +78,20 @@ object AppPickerDialog {
             }
         }
 
+        val iconCache = LruCache<String, Drawable>(96)
+        val mainHandler = Handler(Looper.getMainLooper())
+        val dismissed = AtomicBoolean(false)
+        var loadExecutor: ExecutorService? = null
+        val iconExecutor: ExecutorService = Executors.newSingleThreadExecutor { r ->
+            Thread(r, "MistCompass-IconLoader").apply { isDaemon = true }
+        }
+
         adapter = AppListAdapter(
+            pm = activity.packageManager,
+            iconCache = iconCache,
+            iconExecutor = iconExecutor,
+            mainHandler = mainHandler,
+            isAlive = { !dismissed.get() && bottomSheet.isShowing && !activity.isFinishing && !activity.isDestroyed },
             isSelected = { pkg -> pkg in selected },
             onToggle = { pkg ->
                 if (!selected.add(pkg)) {
@@ -115,46 +132,83 @@ object AppPickerDialog {
             bottomSheet.dismiss()
         }
 
-        val executor = Executors.newSingleThreadExecutor()
-        val mainHandler = Handler(Looper.getMainLooper())
-        binding.progressLoading.visibility = View.VISIBLE
-
-        executor.execute {
-            val pm = activity.packageManager
-            val installed = pm.getInstalledApplications(0)
-            val selfPkg = activity.packageName
-
-            val entries = ArrayList<AppEntry>(installed.size)
-            for (info in installed) {
-                if (info.packageName == selfPkg) continue
-                val name = info.loadLabel(pm)?.toString() ?: info.packageName
-                val isSys = (info.flags and ApplicationInfo.FLAG_SYSTEM) != 0
-                val icon = try {
-                    info.loadIcon(pm)
-                } catch (_: Throwable) {
-                    null
-                }
-                entries.add(AppEntry(name, info.packageName, isSys, icon))
+        fun startLoad() {
+            if (dismissed.get()) return
+            binding.progressLoading.visibility = View.VISIBLE
+            binding.layoutEmptyState.visibility = View.GONE
+            binding.rvApps.visibility = View.GONE
+            loadExecutor?.shutdownNow()
+            val exec = Executors.newSingleThreadExecutor { r ->
+                Thread(r, "MistCompass-AppListLoader").apply { isDaemon = true }
             }
+            loadExecutor = exec
+            exec.execute {
+                try {
+                    val pm = activity.packageManager
+                    val installed = pm.getInstalledApplications(0)
+                    val selfPkg = activity.packageName
 
-            entries.sortWith(
-                compareByDescending<AppEntry> { it.packageName in selected }
-                    .thenBy { it.isSystemApp }
-                    .thenBy(String.CASE_INSENSITIVE_ORDER) { it.appName }
-            )
+                    val entries = ArrayList<AppEntry>(installed.size)
+                    for (info in installed) {
+                        if (dismissed.get() || Thread.currentThread().isInterrupted) return@execute
+                        if (info.packageName == selfPkg) continue
+                        val name = try {
+                            info.loadLabel(pm)?.toString() ?: info.packageName
+                        } catch (_: Throwable) {
+                            info.packageName
+                        }
+                        val isSys = (info.flags and ApplicationInfo.FLAG_SYSTEM) != 0
+                        entries.add(AppEntry(name, info.packageName, isSys, info))
+                    }
 
-            mainHandler.post {
-                if (activity.isFinishing || activity.isDestroyed) return@post
-                allApps = entries
-                binding.progressLoading.visibility = View.GONE
-                applyFilter()
+                    entries.sortWith(
+                        compareByDescending<AppEntry> { it.packageName in selected }
+                            .thenBy { it.isSystemApp }
+                            .thenBy(String.CASE_INSENSITIVE_ORDER) { it.appName }
+                    )
+
+                    mainHandler.post {
+                        if (dismissed.get() || !bottomSheet.isShowing || activity.isFinishing || activity.isDestroyed) return@post
+                        allApps = entries
+                        binding.progressLoading.visibility = View.GONE
+                        applyFilter()
+                    }
+                } catch (_: Throwable) {
+                    mainHandler.post {
+                        if (dismissed.get() || !bottomSheet.isShowing || activity.isFinishing || activity.isDestroyed) return@post
+                        binding.progressLoading.visibility = View.GONE
+                        binding.layoutEmptyState.visibility = View.VISIBLE
+                        binding.rvApps.visibility = View.GONE
+                        binding.tvEmptyStateText.text = activity.getString(R.string.msg_app_list_load_failed)
+                        binding.layoutEmptyState.setOnClickListener {
+                            binding.tvEmptyStateText.setText(R.string.msg_empty_apps)
+                            binding.layoutEmptyState.setOnClickListener(null)
+                            startLoad()
+                        }
+                    }
+                } finally {
+                    exec.shutdownNow()
+                }
             }
         }
 
+        bottomSheet.setOnDismissListener {
+            dismissed.set(true)
+            loadExecutor?.shutdownNow()
+            iconExecutor.shutdownNow()
+            mainHandler.removeCallbacksAndMessages(null)
+        }
+
         bottomSheet.show()
+        startLoad()
     }
 
     private class AppListAdapter(
+        private val pm: PackageManager,
+        private val iconCache: LruCache<String, Drawable>,
+        private val iconExecutor: ExecutorService,
+        private val mainHandler: Handler,
+        private val isAlive: () -> Boolean,
         private val isSelected: (String) -> Boolean,
         private val onToggle: (String) -> Unit
     ) : RecyclerView.Adapter<AppListAdapter.ViewHolder>() {
@@ -190,14 +244,38 @@ object AppPickerDialog {
             holder.itemView.alpha = if (isRestricted) 0.45f else 1.0f
             holder.binding.cbSelected.isEnabled = !isRestricted
 
-            if (item.icon != null) {
-                holder.binding.ivAppIcon.setImageDrawable(item.icon)
+            holder.binding.ivAppIcon.tag = item.packageName
+            val cachedIcon = iconCache.get(item.packageName)
+            if (cachedIcon != null) {
+                holder.binding.ivAppIcon.setImageDrawable(cachedIcon)
             } else {
                 holder.binding.ivAppIcon.setImageResource(android.R.drawable.sym_def_app_icon)
+                try {
+                    iconExecutor.execute {
+                        if (!isAlive()) return@execute
+                        val loaded = try {
+                            item.appInfo.loadIcon(pm)
+                        } catch (_: Throwable) {
+                            null
+                        } ?: return@execute
+                        iconCache.put(item.packageName, loaded)
+                        mainHandler.post {
+                            if (isAlive() && holder.binding.ivAppIcon.tag == item.packageName) {
+                                holder.binding.ivAppIcon.setImageDrawable(loaded)
+                            }
+                        }
+                    }
+                } catch (_: Throwable) {
+                }
             }
 
             val checked = !isRestricted && isSelected(item.packageName)
             holder.binding.cbSelected.isChecked = checked
+            holder.itemView.contentDescription = when {
+                isRestricted -> "${item.appName}，受合规限制不可选择"
+                checked -> "${item.appName}，已选中"
+                else -> "${item.appName}，未选中"
+            }
 
             holder.itemView.setOnClickListener {
                 if (isRestricted) {
@@ -209,7 +287,13 @@ object AppPickerDialog {
                     return@setOnClickListener
                 }
                 onToggle(item.packageName)
-                holder.binding.cbSelected.isChecked = isSelected(item.packageName)
+                val nowChecked = isSelected(item.packageName)
+                holder.binding.cbSelected.isChecked = nowChecked
+                holder.itemView.contentDescription = if (nowChecked) {
+                    "${item.appName}，已选中"
+                } else {
+                    "${item.appName}，未选中"
+                }
             }
         }
 

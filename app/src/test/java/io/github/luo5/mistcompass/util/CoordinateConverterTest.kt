@@ -92,6 +92,28 @@ class CoordinateConverterTest {
         assertNull(CoordinateConverter.parseLatLngText("95.0, 116.0"))
         assertNull(CoordinateConverter.parseLatLngText("39.9, 185.0"))
         assertNull(CoordinateConverter.parseLatLngText("39.9, 116.3, 50.0"))
+        assertNull(CoordinateConverter.parseLatLngText("1.5e-4"))
+        val sciParsed = CoordinateConverter.parseLatLngText("1.5e1, 1.16e2")
+        assertNotNull(sciParsed)
+        assertEquals(15.0, sciParsed!!.lat, 1e-9)
+        assertEquals(116.0, sciParsed.lng, 1e-9)
+    }
+
+    @Test
+    fun outOfChinaAndRouteInterpolation_handleNaNAndAntimeridian() {
+        assertTrue(CoordinateConverter.outOfChina(Double.NaN, 116.0))
+        assertTrue(CoordinateConverter.outOfChina(39.9, Double.POSITIVE_INFINITY))
+        val nanGcj = CoordinateConverter.gcj02ToWgs84(Double.NaN, 116.0)
+        assertTrue(nanGcj.lat.isNaN())
+
+        val dist = CoordinateConverter.haversineDistanceMeters(0.0, 179.0, 0.0, -179.0)
+        val mid = CoordinateConverter.interpolateRoutePosition(
+            0.0, 179.0, 0.0, -179.0,
+            speedMps = 100.0f,
+            elapsedSeconds = (dist / 100.0) * 0.5,
+            loopMode = RouteLoopMode.ONCE
+        )
+        assertEquals(180.0, abs(mid.lng), 1e-3)
     }
 
     @Test

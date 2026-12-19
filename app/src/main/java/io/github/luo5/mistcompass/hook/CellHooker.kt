@@ -88,10 +88,17 @@ object CellHooker {
                 }
             )
 
-            SafeReflection.logInfo(
-                "Hooked PhoneInterfaceManager: getAllCellInfo=$allCellCount, " +
-                    "getCellLocation=$cellLocCount, requestCellInfoUpdate=$reqCellCount"
-            )
+            if (allCellCount == 0 || cellLocCount == 0 || reqCellCount == 0) {
+                SafeReflection.logWarn(
+                    "PhoneInterfaceManager incomplete hooks: getAllCellInfo=$allCellCount, " +
+                        "getCellLocation=$cellLocCount, requestCellInfoUpdate=$reqCellCount"
+                )
+            } else {
+                SafeReflection.logInfo(
+                    "Hooked PhoneInterfaceManager: getAllCellInfo=$allCellCount, " +
+                        "getCellLocation=$cellLocCount, requestCellInfoUpdate=$reqCellCount"
+                )
+            }
         }
     }
 }

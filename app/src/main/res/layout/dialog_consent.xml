@@ -26,9 +26,12 @@
 
     <ScrollView
         android:layout_width="match_parent"
-        android:layout_height="220dp"
+        android:layout_height="0dp"
         android:layout_marginTop="12dp"
+        android:layout_weight="1"
+        android:minHeight="120dp"
         android:background="@drawable/bg_preview_box"
+        android:fillViewport="true"
         android:padding="12dp">
 
         <TextView

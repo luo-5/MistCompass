@@ -2,7 +2,7 @@
 
 > An open-source Android GNSS location debugging and location-privacy research tool built with **Kotlin + Android + LSPosed API** (**Dual-Mode Architecture: Standalone Mode by default without LSPosed/reboot + optional LSPosed Enhanced Mode**).
 >
-> **License:** `GPL-3.0-only` | **Version:** `v0.0.1` | **Repository:** <https://github.com/luo-5/MistCompass>  
+> **License:** `GPL-3.0-only` | **Version:** `v0.0.2` | **Repository:** <https://github.com/luo-5/MistCompass>  
 > **中文文档：** [README.md](./README.md)
 
 ---
@@ -55,8 +55,14 @@ Please read [`DISCLAIMER.md`](./DISCLAIMER.md) and [`TERMS_OF_USE.md`](./TERMS_O
 # 1. Configure local.properties pointing to your Android SDK
 # sdk.dir=C\:\\Users\\<User>\\android-dev\\android-sdk
 
-# 2. Run unit tests and assemble Debug APK
-.\gradlew.bat test assembleDebug
+# 2. Run unit tests and assemble Debug APK (>= 2 GB free RAM recommended)
+# Windows:
+.\gradlew.bat testDebugUnitTest assembleDebug
+# Linux / macOS:
+./gradlew testDebugUnitTest assembleDebug
+
+# 3. Verify map picker JS logic
+node scripts/test_map_picker.mjs
 ```
 
 Release signing can be injected via a root-level `keystore.properties` (gitignored) or environment variables `MISTCOMPASS_STORE_FILE`, `MISTCOMPASS_STORE_PASSWORD`, `MISTCOMPASS_KEY_ALIAS`, and `MISTCOMPASS_KEY_PASSWORD`.

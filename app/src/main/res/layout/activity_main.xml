@@ -31,7 +31,7 @@
             android:elevation="6dp"
             android:orientation="vertical"
             android:paddingStart="16dp"
-            android:paddingTop="36dp"
+            android:paddingTop="12dp"
             android:paddingEnd="16dp"
             android:paddingBottom="10dp">
 
@@ -151,7 +151,7 @@
                     android:orientation="vertical"
                     android:paddingHorizontal="14dp"
                     android:paddingTop="10dp"
-                    android:paddingBottom="88dp">
+                    android:paddingBottom="148dp">
 
                     <!-- 磨砂主控卡片 (开关与贴图上下分层，互不遮挡) -->
                     <LinearLayout
@@ -523,7 +523,7 @@
                     android:orientation="vertical"
                     android:paddingHorizontal="14dp"
                     android:paddingTop="10dp"
-                    android:paddingBottom="88dp">
+                    android:paddingBottom="148dp">
 
                     <!-- 磨砂轨迹开关与实时仪表盘卡 (分层防遮挡布局) -->
                     <LinearLayout
@@ -788,7 +788,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="🏁 终点"
-                            android:textColor="@color/sakura_deep"
+                            android:textColor="@color/status_warn_fg"
                             android:textSize="12sp"
                             android:textStyle="bold" />
 
@@ -1069,7 +1069,7 @@
                     android:orientation="vertical"
                     android:paddingHorizontal="14dp"
                     android:paddingTop="10dp"
-                    android:paddingBottom="88dp">
+                    android:paddingBottom="148dp">
 
                     <!-- 生效范围磨砂卡 (开关与贴图上下分层，互不遮挡) -->
                     <LinearLayout
@@ -1091,7 +1091,7 @@
                             android:paddingHorizontal="10dp"
                             android:paddingVertical="6dp"
                             android:text="@string/notice_standalone_apps_scope"
-                            android:textColor="@color/sakura_deep"
+                            android:textColor="@color/status_warn_fg"
                             android:textSize="11sp"
                             android:visibility="gone" />
 
@@ -1389,7 +1389,7 @@
             android:background="@color/glass_bottom_nav_bg"
             android:elevation="8dp"
             android:minHeight="64dp"
-            android:paddingBottom="12dp"
+            android:paddingBottom="0dp"
             app:itemActiveIndicatorStyle="@style/Widget.MistCompass.BottomNavIndicator"
             app:itemIconTint="@color/sky_deep"
             app:itemTextColor="@color/text_main"
@@ -1435,12 +1435,12 @@
             android:layout_height="50dp"
             android:background="@drawable/bg_companion_ring"
             android:clickable="true"
+            android:contentDescription="@string/cd_companion_avatar"
             android:elevation="6dp"
             android:focusable="true"
             android:padding="6dp"
             android:scaleType="fitCenter"
-            android:src="@drawable/ic_companion_idle"
-            tools:ignore="ContentDescription" />
+            android:src="@drawable/ic_companion_idle" />
     </LinearLayout>
 
 </FrameLayout>

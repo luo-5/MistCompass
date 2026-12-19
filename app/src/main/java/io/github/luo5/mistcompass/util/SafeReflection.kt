@@ -17,6 +17,7 @@ object SafeReflection {
 
     const val TAG = "MistCompass"
 
+    private const val MAX_THROTTLE_KEYS = 256
     private val lastHitLogMs = ConcurrentHashMap<String, Long>()
 
     fun logInfo(message: String) {
@@ -33,6 +34,10 @@ object SafeReflection {
     ) {
         try {
             val now = SystemClock.elapsedRealtime()
+            if (lastHitLogMs.size >= MAX_THROTTLE_KEYS) {
+                val oldest = lastHitLogMs.entries.sortedBy { it.value }.take(64).map { it.key }
+                for (k in oldest) lastHitLogMs.remove(k)
+            }
             val prev = lastHitLogMs[key] ?: 0L
             if (now - prev >= intervalMs) {
                 lastHitLogMs[key] = now

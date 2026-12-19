@@ -43,7 +43,7 @@
     <color name="status_ok_fg">#0F766E</color>
     <color name="status_warn_bg">#C2FEF3C7</color>
     <color name="status_warn_border">#F59E0B</color>
-    <color name="status_warn_fg">#D97706</color>
+    <color name="status_warn_fg">#92400E</color>
 
     <!-- 渐变按钮颜色 -->
     <color name="btn_gradient_start">#0F766E</color>

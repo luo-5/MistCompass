@@ -3,6 +3,7 @@
 package io.github.luo5.mistcompass.ui
 
 import android.annotation.SuppressLint
+import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -10,6 +11,8 @@ import android.content.Intent
 import android.os.Bundle
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -20,6 +23,8 @@ import android.widget.RadioGroup
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import io.github.luo5.mistcompass.BuildConfig
 import io.github.luo5.mistcompass.R
 import io.github.luo5.mistcompass.config.ConfigManager
@@ -30,9 +35,17 @@ import io.github.luo5.mistcompass.util.MapTileValidator
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import org.json.JSONObject
+import java.io.ByteArrayInputStream
 import java.util.Locale
 
 class MapPickerActivity : AppCompatActivity() {
+
+    private data class TrackedCoords(
+        val gcjLat: Double,
+        val gcjLng: Double,
+        val wgsLat: Double,
+        val wgsLng: Double
+    )
 
     private lateinit var binding: ActivityMapPickerBinding
 
@@ -40,26 +53,20 @@ class MapPickerActivity : AppCompatActivity() {
     private var targetField: String = TARGET_MAIN
 
     @Volatile
-    private var currentGcjLat: Double = ConfigManager.DEFAULT_INPUT_LAT
-
-    @Volatile
-    private var currentGcjLng: Double = ConfigManager.DEFAULT_INPUT_LNG
-
-    @Volatile
-    private var currentWgsLat: Double =
-        CoordinateConverter.gcj02ToWgs84(ConfigManager.DEFAULT_INPUT_LAT, ConfigManager.DEFAULT_INPUT_LNG).lat
-
-    @Volatile
-    private var currentWgsLng: Double =
-        CoordinateConverter.gcj02ToWgs84(ConfigManager.DEFAULT_INPUT_LAT, ConfigManager.DEFAULT_INPUT_LNG).lng
+    private var trackedCoords: TrackedCoords = createTrackedCoords(
+        ConfigManager.DEFAULT_INPUT_LAT,
+        ConfigManager.DEFAULT_INPUT_LNG,
+        CoordSystem.GCJ02.name
+    )
 
     private var counterpartLat: Double = Double.NaN
     private var counterpartLng: Double = Double.NaN
-    private var counterpartCrs: String = "GCJ02"
+    private var counterpartCrs: CoordSystem = CoordSystem.GCJ02
     private var counterpartIsStart: Boolean = false
 
     private var pageReady: Boolean = false
     private var currentTileLayer: String = "osm"
+    private var restoredZoom: Int? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO)
@@ -67,42 +74,95 @@ class MapPickerActivity : AppCompatActivity() {
         binding = ActivityMapPickerBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
+        val baseTop = binding.root.paddingTop
+        val baseBottom = binding.root.paddingBottom
+        ViewCompat.setOnApplyWindowInsetsListener(binding.root) { v, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            v.setPadding(v.paddingLeft, baseTop + bars.top, v.paddingRight, baseBottom + bars.bottom)
+            insets
+        }
+
         binding.btnMapBack.setOnClickListener {
             finish()
         }
 
         targetField = intent.getStringExtra(EXTRA_TARGET_FIELD)?.takeIf { it.isNotBlank() } ?: TARGET_MAIN
         val rawCrs = intent.getStringExtra(EXTRA_COORD_SYSTEM) ?: CoordSystem.GCJ02.name
-        requestedCoordSystem = try {
-            CoordSystem.valueOf(rawCrs)
-        } catch (_: Throwable) {
-            CoordSystem.GCJ02
-        }
+        requestedCoordSystem = parseCoordSystem(rawCrs)
 
-        val initLat = intent.getDoubleExtra(EXTRA_INITIAL_LAT, ConfigManager.DEFAULT_INPUT_LAT)
-            .takeIf { CoordinateConverter.isValidCoordinate(it, 0.0) } ?: ConfigManager.DEFAULT_INPUT_LAT
-        val initLng = intent.getDoubleExtra(EXTRA_INITIAL_LNG, ConfigManager.DEFAULT_INPUT_LNG)
-            .takeIf { CoordinateConverter.isValidCoordinate(0.0, it) } ?: ConfigManager.DEFAULT_INPUT_LNG
+        val extraLat = intent.getDoubleExtra(EXTRA_INITIAL_LAT, ConfigManager.DEFAULT_INPUT_LAT)
+        val extraLng = intent.getDoubleExtra(EXTRA_INITIAL_LNG, ConfigManager.DEFAULT_INPUT_LNG)
+        val pairedValid = CoordinateConverter.isValidCoordinate(extraLat, extraLng)
+        var initLat = if (pairedValid) extraLat else ConfigManager.DEFAULT_INPUT_LAT
+        var initLng = if (pairedValid) extraLng else ConfigManager.DEFAULT_INPUT_LNG
+
+        if (savedInstanceState != null) {
+            val savedLat = savedInstanceState.getDouble(STATE_CENTER_LAT, Double.NaN)
+            val savedLng = savedInstanceState.getDouble(STATE_CENTER_LNG, Double.NaN)
+            if (CoordinateConverter.isValidCoordinate(savedLat, savedLng)) {
+                initLat = savedLat
+                initLng = savedLng
+            }
+            val savedLayer = savedInstanceState.getString(STATE_TILE_LAYER)
+            if (savedLayer == "osm" || savedLayer == "custom") {
+                currentTileLayer = savedLayer
+            }
+            if (savedInstanceState.containsKey(STATE_ZOOM)) {
+                restoredZoom = savedInstanceState.getInt(STATE_ZOOM)
+            }
+        }
 
         counterpartLat = intent.getDoubleExtra(EXTRA_COUNTERPART_LAT, Double.NaN)
         counterpartLng = intent.getDoubleExtra(EXTRA_COUNTERPART_LNG, Double.NaN)
-        counterpartCrs = intent.getStringExtra(EXTRA_COUNTERPART_CRS) ?: CoordSystem.GCJ02.name
+        counterpartCrs = parseCoordSystem(intent.getStringExtra(EXTRA_COUNTERPART_CRS))
         counterpartIsStart = (targetField == TARGET_ROUTE_END)
 
         updateTrackedCoords(initLat, initLng, requestedCoordSystem.name)
+        syncTileToggleUi()
         renderCoordTexts()
 
         setupWebView(initLat, initLng)
         setupControls()
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        val snap = trackedCoords
+        val lat = if (requestedCoordSystem == CoordSystem.WGS84) snap.wgsLat else snap.gcjLat
+        val lng = if (requestedCoordSystem == CoordSystem.WGS84) snap.wgsLng else snap.gcjLng
+        outState.putDouble(STATE_CENTER_LAT, lat)
+        outState.putDouble(STATE_CENTER_LNG, lng)
+        outState.putString(STATE_TILE_LAYER, currentTileLayer)
+        restoredZoom?.let { outState.putInt(STATE_ZOOM, it) }
+        super.onSaveInstanceState(outState)
+    }
+
+    private fun parseCoordSystem(raw: String?): CoordSystem {
+        return try {
+            CoordSystem.valueOf(raw ?: CoordSystem.GCJ02.name)
+        } catch (_: Throwable) {
+            CoordSystem.GCJ02
+        }
+    }
+
+    private fun syncTileToggleUi() {
+        val targetId = if (currentTileLayer == "custom") R.id.btnTileCustom else R.id.btnTileOsm
+        if (binding.toggleTileSource.checkedButtonId != targetId) {
+            binding.toggleTileSource.check(targetId)
+        }
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
+    @Suppress("DEPRECATION")
     private fun setupWebView(initLat: Double, initLng: Double) {
         binding.webViewMap.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
             cacheMode = WebSettings.LOAD_DEFAULT
-            mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            allowFileAccess = false
+            allowContentAccess = false
+            allowFileAccessFromFileURLs = false
+            allowUniversalAccessFromFileURLs = false
             useWideViewPort = true
             loadWithOverviewMode = true
             userAgentString = "MistCompass/${BuildConfig.VERSION_NAME} (+https://github.com/luo-5/MistCompass)"
@@ -110,41 +170,71 @@ class MapPickerActivity : AppCompatActivity() {
         binding.webViewMap.addJavascriptInterface(MapJsBridge(), "AndroidBridge")
         binding.webViewMap.webChromeClient = WebChromeClient()
         binding.webViewMap.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                val url = request?.url?.toString().orEmpty()
+                return !(request?.isForMainFrame == true && url == ASSET_MAP_URL)
+            }
+
+            override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
+                val url = request?.url?.toString().orEmpty()
+                if (url.startsWith(ASSET_MAP_URL)) {
+                    return null
+                }
+                if (!MapTileValidator.isSafeTileRequestUrl(url)) {
+                    return WebResourceResponse(
+                        "text/plain",
+                        "utf-8",
+                        403,
+                        "Forbidden",
+                        emptyMap(),
+                        ByteArrayInputStream(ByteArray(0))
+                    )
+                }
+                return null
+            }
+
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
                 pageReady = true
                 val prefs = getSharedPreferences(MAP_PREFS_NAME, Context.MODE_PRIVATE)
                 val savedCustomUrl = prefs.getString(KEY_CUSTOM_TILE_URL, "").orEmpty()
-                val savedCustomCrs = prefs.getString(KEY_CUSTOM_TILE_CRS, CoordSystem.WGS84.name)
-                    ?: CoordSystem.WGS84.name
-                if (savedCustomUrl.isNotBlank()) {
+                val savedCustomCrs = parseCoordSystem(prefs.getString(KEY_CUSTOM_TILE_CRS, CoordSystem.WGS84.name)).name
+                if (savedCustomUrl.isNotBlank() && MapTileValidator.isValidCustomTemplate(savedCustomUrl)) {
                     val customJs = "window.setCustomTileTemplate(${JSONObject.quote(savedCustomUrl)}, ${JSONObject.quote(savedCustomCrs)});"
                     binding.webViewMap.evaluateJavascript(customJs, null)
+                } else if (currentTileLayer == "custom") {
+                    currentTileLayer = "osm"
                 }
+
+                syncTileToggleUi()
+                binding.webViewMap.evaluateJavascript("window.setTileLayer(${JSONObject.quote(currentTileLayer)});", null)
 
                 val script = String.format(
                     Locale.US,
-                    "window.setCenterFromAndroid(%.8f, %.8f, '%s');",
+                    "window.setCenterFromAndroid(%.8f, %.8f, %s);",
                     initLat,
                     initLng,
-                    requestedCoordSystem.name
+                    JSONObject.quote(requestedCoordSystem.name)
                 )
                 binding.webViewMap.evaluateJavascript(script, null)
+                restoredZoom?.let { z ->
+                    binding.webViewMap.evaluateJavascript("if(window.setZoomFromAndroid){window.setZoomFromAndroid($z);}", null)
+                }
 
                 if (CoordinateConverter.isValidCoordinate(counterpartLat, counterpartLng)) {
                     val cpScript = String.format(
                         Locale.US,
-                        "window.setRouteCounterpart(%.8f, %.8f, '%s', %b);",
+                        "window.setRouteCounterpart(%.8f, %.8f, %s, %b);",
                         counterpartLat,
                         counterpartLng,
-                        counterpartCrs,
+                        JSONObject.quote(counterpartCrs.name),
                         counterpartIsStart
                     )
                     binding.webViewMap.evaluateJavascript(cpScript, null)
                 }
             }
         }
-        binding.webViewMap.loadUrl("file:///android_asset/map_picker.html")
+        binding.webViewMap.loadUrl(ASSET_MAP_URL)
     }
 
     private fun setupControls() {
@@ -176,27 +266,22 @@ class MapPickerActivity : AppCompatActivity() {
         }
 
         binding.btnMapCopyCoords.setOnClickListener {
+            val snap = trackedCoords
             val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             val text = String.format(
                 Locale.US,
                 "%.6f, %.6f",
-                if (requestedCoordSystem == CoordSystem.WGS84) currentWgsLat else currentGcjLat,
-                if (requestedCoordSystem == CoordSystem.WGS84) currentWgsLng else currentGcjLng
+                if (requestedCoordSystem == CoordSystem.WGS84) snap.wgsLat else snap.gcjLat,
+                if (requestedCoordSystem == CoordSystem.WGS84) snap.wgsLng else snap.gcjLng
             )
             cm.setPrimaryClip(ClipData.newPlainText("coords", text))
             Snackbar.make(binding.root, "已复制当前坐标到剪贴板", Snackbar.LENGTH_SHORT).show()
         }
 
         binding.btnConfirmMapPick.setOnClickListener {
-            val outLat: Double
-            val outLng: Double
-            if (requestedCoordSystem == CoordSystem.WGS84) {
-                outLat = currentWgsLat
-                outLng = currentWgsLng
-            } else {
-                outLat = currentGcjLat
-                outLng = currentGcjLng
-            }
+            val snap = trackedCoords
+            val outLat = if (requestedCoordSystem == CoordSystem.WGS84) snap.wgsLat else snap.gcjLat
+            val outLng = if (requestedCoordSystem == CoordSystem.WGS84) snap.wgsLng else snap.gcjLng
             val result = Intent().apply {
                 putExtra(EXTRA_PICKED_LAT, outLat)
                 putExtra(EXTRA_PICKED_LNG, outLng)
@@ -247,36 +332,30 @@ class MapPickerActivity : AppCompatActivity() {
         container.addView(input)
         container.addView(crsGroup)
 
-        MaterialAlertDialogBuilder(this)
+        val dialog = MaterialAlertDialogBuilder(this)
             .setTitle("自定义瓦片 URL 模板")
             .setView(container)
             .setCancelable(false)
             .setNeutralButton("清除") { _, _ ->
                 prefs.edit().remove(KEY_CUSTOM_TILE_URL).remove(KEY_CUSTOM_TILE_CRS).apply()
                 currentTileLayer = "osm"
-                binding.toggleTileSource.check(R.id.btnTileOsm)
+                syncTileToggleUi()
                 if (pageReady) {
                     binding.webViewMap.evaluateJavascript("window.setCustomTileTemplate('', 'WGS84');", null)
                 }
                 Snackbar.make(binding.root, "已清除自定义瓦片源，切回 OSM", Snackbar.LENGTH_SHORT).show()
             }
             .setNegativeButton(R.string.btn_cancel) { _, _ ->
-                if (currentTileLayer != "custom") {
-                    binding.toggleTileSource.check(R.id.btnTileOsm)
-                }
+                syncTileToggleUi()
             }
-            .setPositiveButton("保存并应用") { _, _ ->
+            .setPositiveButton("保存并应用", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val url = input.text?.toString()?.trim().orEmpty()
                 if (!MapTileValidator.isValidCustomTemplate(url)) {
-                    if (currentTileLayer != "custom") {
-                        binding.toggleTileSource.check(R.id.btnTileOsm)
-                    }
-                    Snackbar.make(
-                        binding.root,
-                        "URL 须为有效外部 https:// 模板并包含 {z} {x} {y}",
-                        Snackbar.LENGTH_LONG
-                    ).show()
-                    return@setPositiveButton
+                    input.error = "URL 须为外部安全 https:// 模板并包含 {z} {x} {y}"
+                    return@setOnClickListener
                 }
                 val crs = if (crsGroup.checkedRadioButtonId == rbGcj.id) CoordSystem.GCJ02.name else CoordSystem.WGS84.name
                 prefs.edit()
@@ -284,82 +363,90 @@ class MapPickerActivity : AppCompatActivity() {
                     .putString(KEY_CUSTOM_TILE_CRS, crs)
                     .apply()
                 currentTileLayer = "custom"
+                syncTileToggleUi()
                 if (pageReady) {
                     val js = "window.setCustomTileTemplate(${JSONObject.quote(url)}, ${JSONObject.quote(crs)}); window.setTileLayer('custom');"
                     binding.webViewMap.evaluateJavascript(js, null)
                 }
+                dialog.dismiss()
             }
-            .show()
+        }
+        dialog.show()
     }
 
     private fun showJumpDialog() {
+        val snap = trackedCoords
         val input = EditText(this).apply {
             hint = getString(R.string.hint_jump_coords)
             setText(
                 String.format(
                     Locale.US,
                     "%.6f, %.6f",
-                    if (requestedCoordSystem == CoordSystem.WGS84) currentWgsLat else currentGcjLat,
-                    if (requestedCoordSystem == CoordSystem.WGS84) currentWgsLng else currentGcjLng
+                    if (requestedCoordSystem == CoordSystem.WGS84) snap.wgsLat else snap.gcjLat,
+                    if (requestedCoordSystem == CoordSystem.WGS84) snap.wgsLng else snap.gcjLng
                 )
             )
             setPadding(48, 32, 48, 24)
         }
-        MaterialAlertDialogBuilder(this)
+        val dialog = MaterialAlertDialogBuilder(this)
             .setTitle(R.string.title_jump_coords)
             .setView(input)
             .setNegativeButton(R.string.btn_cancel, null)
-            .setPositiveButton(R.string.btn_confirm) { _, _ ->
+            .setPositiveButton(R.string.btn_confirm, null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val parsed = CoordinateConverter.parseLatLngText(input.text?.toString().orEmpty())
                 if (parsed == null) {
-                    Snackbar.make(binding.root, R.string.msg_invalid_coords, Snackbar.LENGTH_SHORT).show()
-                } else {
-                    updateTrackedCoords(parsed.lat, parsed.lng, requestedCoordSystem.name)
-                    renderCoordTexts()
-                    if (pageReady) {
-                        val js = String.format(
-                            Locale.US,
-                            "window.setCenterFromAndroid(%.8f, %.8f, '%s');",
-                            parsed.lat,
-                            parsed.lng,
-                            requestedCoordSystem.name
-                        )
-                        binding.webViewMap.evaluateJavascript(js, null)
-                    }
+                    input.error = getString(R.string.msg_invalid_coords)
+                    return@setOnClickListener
                 }
+                updateTrackedCoords(parsed.lat, parsed.lng, requestedCoordSystem.name)
+                renderCoordTexts()
+                if (pageReady) {
+                    val js = String.format(
+                        Locale.US,
+                        "window.setCenterFromAndroid(%.8f, %.8f, %s);",
+                        parsed.lat,
+                        parsed.lng,
+                        JSONObject.quote(requestedCoordSystem.name)
+                    )
+                    binding.webViewMap.evaluateJavascript(js, null)
+                }
+                dialog.dismiss()
             }
-            .show()
+        }
+        dialog.show()
+    }
+
+    private fun createTrackedCoords(lat: Double, lng: Double, coordSystem: String): TrackedCoords {
+        return if (coordSystem == CoordSystem.WGS84.name) {
+            val gcj = CoordinateConverter.wgs84ToGcj02(lat, lng)
+            TrackedCoords(gcjLat = gcj.lat, gcjLng = gcj.lng, wgsLat = lat, wgsLng = lng)
+        } else {
+            val wgs = CoordinateConverter.gcj02ToWgs84(lat, lng)
+            TrackedCoords(gcjLat = lat, gcjLng = lng, wgsLat = wgs.lat, wgsLng = wgs.lng)
+        }
     }
 
     private fun updateTrackedCoords(lat: Double, lng: Double, coordSystem: String) {
         if (!CoordinateConverter.isValidCoordinate(lat, lng)) return
-        if (coordSystem == CoordSystem.WGS84.name) {
-            currentWgsLat = lat
-            currentWgsLng = lng
-            val gcj = CoordinateConverter.wgs84ToGcj02(lat, lng)
-            currentGcjLat = gcj.lat
-            currentGcjLng = gcj.lng
-        } else {
-            currentGcjLat = lat
-            currentGcjLng = lng
-            val wgs = CoordinateConverter.gcj02ToWgs84(lat, lng)
-            currentWgsLat = wgs.lat
-            currentWgsLng = wgs.lng
-        }
+        trackedCoords = createTrackedCoords(lat, lng, coordSystem)
     }
 
     private fun renderCoordTexts() {
+        val snap = trackedCoords
         binding.tvMapGcj02.text = String.format(
             Locale.US,
             "火星: %.6f, %.6f",
-            currentGcjLat,
-            currentGcjLng
+            snap.gcjLat,
+            snap.gcjLng
         )
         binding.tvMapWgs84.text = String.format(
             Locale.US,
             "GPS:  %.6f, %.6f",
-            currentWgsLat,
-            currentWgsLng
+            snap.wgsLat,
+            snap.wgsLng
         )
     }
 
@@ -383,12 +470,22 @@ class MapPickerActivity : AppCompatActivity() {
                 }
             }
         }
+
+        @JavascriptInterface
+        fun onZoomChanged(zoom: Int) {
+            restoredZoom = zoom
+        }
     }
 
     companion object {
+        private const val ASSET_MAP_URL = "file:///android_asset/map_picker.html"
         private const val MAP_PREFS_NAME = "mistcompass_map_prefs"
         private const val KEY_CUSTOM_TILE_URL = "custom_tile_url"
         private const val KEY_CUSTOM_TILE_CRS = "custom_tile_crs"
+        private const val STATE_CENTER_LAT = "state_center_lat"
+        private const val STATE_CENTER_LNG = "state_center_lng"
+        private const val STATE_TILE_LAYER = "state_tile_layer"
+        private const val STATE_ZOOM = "state_zoom"
 
         const val EXTRA_INITIAL_LAT = "extra_initial_lat"
         const val EXTRA_INITIAL_LNG = "extra_initial_lng"

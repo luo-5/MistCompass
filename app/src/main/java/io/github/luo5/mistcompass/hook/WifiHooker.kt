@@ -24,9 +24,11 @@ object WifiHooker {
     fun hook(systemClassLoader: ClassLoader?) {
         SafeReflection.safeRun("WifiHooker.hook") {
             val directClass = SafeReflection.findClassOrNull(WIFI_SERVICE_IMPL, systemClassLoader)
-            if (directClass != null) {
-                hookWifiServiceImpl(directClass)
+            if (directClass != null && hookWifiServiceImpl(directClass)) {
                 return@safeRun
+            }
+            if (directClass != null) {
+                SafeReflection.logWarn("Direct WifiServiceImpl found but getScanResults not hooked; falling back to SystemServiceManager listener.")
             }
 
             // Android 11+ Wi-Fi APEX 位于独立的 Jar ClassLoader 中，监听 SystemServiceManager 启动时捕获
@@ -62,8 +64,8 @@ object WifiHooker {
         }
     }
 
-    private fun hookWifiServiceImpl(wifiImplClass: Class<*>) {
-        if (!wifiHooked.compareAndSet(false, true)) return
+    private fun hookWifiServiceImpl(wifiImplClass: Class<*>): Boolean {
+        if (!wifiHooked.compareAndSet(false, true)) return true
 
         val count = SafeReflection.hookAllMethodsSafe(
             wifiImplClass,
@@ -86,8 +88,10 @@ object WifiHooker {
         if (count == 0) {
             wifiHooked.set(false)
             SafeReflection.logWarn("No getScanResults method hooked on ${wifiImplClass.name}")
+            return false
         } else {
             SafeReflection.logInfo("Hooked ${wifiImplClass.name}#getScanResults count=$count")
+            return true
         }
     }
 

@@ -2,6 +2,8 @@
 // Copyright (C) 2026 luo-5
 package io.github.luo5.mistcompass.ui
 
+import android.Manifest
+import android.app.ForegroundServiceStartNotAllowedException
 import android.content.BroadcastReceiver
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -9,9 +11,11 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.text.Editable
 import android.text.TextWatcher
@@ -20,6 +24,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.Lifecycle
 import io.github.luo5.mistcompass.R
 import io.github.luo5.mistcompass.config.ConfigManager
 import io.github.luo5.mistcompass.config.ConfigManager.CoordSystem
@@ -31,12 +38,14 @@ import io.github.luo5.mistcompass.databinding.ActivityMainBinding
 import io.github.luo5.mistcompass.service.StandaloneLocationService
 import io.github.luo5.mistcompass.util.CoordinateConverter
 import io.github.luo5.mistcompass.util.LatLng
+import io.github.luo5.mistcompass.util.MockLocationFactory
 import io.github.luo5.mistcompass.util.RootShellHelper
 import io.github.luo5.mistcompass.util.RouteLoopMode
 import com.google.android.material.chip.Chip
 import com.google.android.material.snackbar.Snackbar
 import java.util.Locale
 import java.util.concurrent.Executors
+import kotlin.math.roundToInt
 
 class MainActivity : AppCompatActivity() {
 
@@ -44,10 +53,27 @@ class MainActivity : AppCompatActivity() {
     private lateinit var companion: StatusCompanion
 
     private var currentRouteStartTimeMs: Long = 0L
+    private var currentRouteStartElapsedMs: Long = 0L
+    private var currentAltitudeMeters: Double = 45.0
+    private var pendingStandaloneStart: Boolean = false
+    private var lastSavedConfig: MockConfig = MockConfig()
     private val selectedPackages = LinkedHashSet<String>()
     private var hasUnsavedChanges: Boolean = false
     private var isProgrammaticUpdate: Boolean = false
+    private var pendingPackageParseRunnable: Runnable? = null
     private val bgExecutor = Executors.newSingleThreadExecutor()
+
+    private val notificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (!granted && !isFinishing && !isDestroyed) {
+            Snackbar.make(
+                binding.root,
+                "未授予通知权限，独立定位服务仍可运行，但状态栏提示将被系统隐藏",
+                Snackbar.LENGTH_LONG
+            ).show()
+        }
+    }
 
     private val standaloneStateReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -143,6 +169,25 @@ class MainActivity : AppCompatActivity() {
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
+        val headerBaseTop = binding.headerContainer.paddingTop
+        val navBaseBottom = binding.bottomNavigationView.paddingBottom
+        ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime())
+            binding.headerContainer.setPadding(
+                binding.headerContainer.paddingLeft,
+                headerBaseTop + bars.top,
+                binding.headerContainer.paddingRight,
+                binding.headerContainer.paddingBottom
+            )
+            binding.bottomNavigationView.setPadding(
+                binding.bottomNavigationView.paddingLeft,
+                binding.bottomNavigationView.paddingTop,
+                binding.bottomNavigationView.paddingRight,
+                navBaseBottom + bars.bottom
+            )
+            insets
+        }
+
         initCompanion()
         setupBottomNavigation()
         setupHeader()
@@ -152,6 +197,9 @@ class MainActivity : AppCompatActivity() {
         setupSaveButton()
 
         loadSavedConfig()
+        if (savedInstanceState != null) {
+            restoreDraftState(savedInstanceState)
+        }
         ContextCompat.registerReceiver(
             this,
             standaloneStateReceiver,
@@ -160,6 +208,101 @@ class MainActivity : AppCompatActivity() {
         )
         companion.setState(StatusCompanion.State.HAPPY, showBubble = false, autoRevertMs = 2500L)
         ConsentDialog.showIfNeeded(this)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putInt(STATE_NAV_ID, binding.bottomNavigationView.selectedItemId)
+        outState.putBoolean(STATE_UNSAVED, hasUnsavedChanges)
+        if (hasUnsavedChanges) {
+            outState.putString(STATE_WORK_MODE, getSelectedWorkMode().name)
+            outState.putBoolean(STATE_ENABLED, binding.switchEnableMock.isChecked)
+            outState.putString(STATE_CRS, getSelectedCoordSystem().name)
+            outState.putString(STATE_LAT, binding.etLatitude.text?.toString().orEmpty())
+            outState.putString(STATE_LNG, binding.etLongitude.text?.toString().orEmpty())
+            outState.putBoolean(STATE_ROUTE_ENABLED, binding.switchEnableRoute.isChecked)
+            outState.putString(STATE_RS_LAT, binding.etRouteStartLat.text?.toString().orEmpty())
+            outState.putString(STATE_RS_LNG, binding.etRouteStartLng.text?.toString().orEmpty())
+            outState.putString(STATE_RE_LAT, binding.etRouteEndLat.text?.toString().orEmpty())
+            outState.putString(STATE_RE_LNG, binding.etRouteEndLng.text?.toString().orEmpty())
+            outState.putFloat(STATE_ROUTE_SPEED, binding.sliderRouteSpeed.value)
+            outState.putString(STATE_ROUTE_LOOP, getSelectedRouteLoopMode().name)
+            outState.putBoolean(STATE_GLOBAL, binding.switchGlobalMode.isChecked)
+            outState.putString(STATE_PKGS, selectedPackages.joinToString("\n"))
+            outState.putString(STATE_ACC_MIN, binding.etAccuracyMin.text?.toString().orEmpty())
+            outState.putString(STATE_ACC_MAX, binding.etAccuracyMax.text?.toString().orEmpty())
+            outState.putString(STATE_JITTER, binding.etJitterMeters.text?.toString().orEmpty())
+            outState.putBoolean(STATE_BLOCK_WIFI, binding.switchBlockWifi.isChecked)
+            outState.putBoolean(STATE_BLOCK_CELL, binding.switchBlockCell.isChecked)
+            outState.putBoolean(STATE_STRIP_MOCK, binding.switchStripMock.isChecked)
+        }
+        super.onSaveInstanceState(outState)
+    }
+
+    private fun restoreDraftState(state: Bundle) {
+        val navId = state.getInt(STATE_NAV_ID, R.id.nav_location)
+        if (navId == R.id.nav_route || navId == R.id.nav_apps || navId == R.id.nav_location) {
+            binding.bottomNavigationView.selectedItemId = navId
+        }
+        if (!state.getBoolean(STATE_UNSAVED, false)) return
+        isProgrammaticUpdate = true
+        val wm = try {
+            WorkMode.valueOf(state.getString(STATE_WORK_MODE, WorkMode.STANDALONE.name))
+        } catch (_: Throwable) {
+            WorkMode.STANDALONE
+        }
+        setWorkMode(wm)
+        binding.switchEnableMock.isChecked = state.getBoolean(STATE_ENABLED, false)
+        val crs = try {
+            CoordSystem.valueOf(state.getString(STATE_CRS, CoordSystem.GCJ02.name))
+        } catch (_: Throwable) {
+            CoordSystem.GCJ02
+        }
+        setCoordSystem(crs)
+        binding.etLatitude.setText(state.getString(STATE_LAT, ""))
+        binding.etLongitude.setText(state.getString(STATE_LNG, ""))
+        binding.switchEnableRoute.isChecked = state.getBoolean(STATE_ROUTE_ENABLED, false)
+        binding.etRouteStartLat.setText(state.getString(STATE_RS_LAT, ""))
+        binding.etRouteStartLng.setText(state.getString(STATE_RS_LNG, ""))
+        binding.etRouteEndLat.setText(state.getString(STATE_RE_LAT, ""))
+        binding.etRouteEndLng.setText(state.getString(STATE_RE_LNG, ""))
+        val spd = quantizeSpeed(state.getFloat(STATE_ROUTE_SPEED, 1.4f))
+        binding.sliderRouteSpeed.value = spd
+        binding.tvSpeedDisplay.text = String.format(Locale.ROOT, "%.1f m/s (%.1f km/h)", spd, spd * 3.6f)
+        val loop = try {
+            RouteLoopMode.valueOf(state.getString(STATE_ROUTE_LOOP, RouteLoopMode.PING_PONG.name))
+        } catch (_: Throwable) {
+            RouteLoopMode.PING_PONG
+        }
+        binding.toggleRouteMode.check(
+            when (loop) {
+                RouteLoopMode.ONCE -> R.id.btnModeOnce
+                RouteLoopMode.LOOP -> R.id.btnModeLoop
+                RouteLoopMode.PING_PONG -> R.id.btnModePingPong
+            }
+        )
+        binding.switchGlobalMode.isChecked = state.getBoolean(STATE_GLOBAL, false)
+        selectedPackages.clear()
+        selectedPackages.addAll(ConfigManager.parseTargetPackages(state.getString(STATE_PKGS, "")))
+        syncPackagesToEditText()
+        renderSelectedAppChips()
+        binding.etAccuracyMin.setText(state.getString(STATE_ACC_MIN, ""))
+        binding.etAccuracyMax.setText(state.getString(STATE_ACC_MAX, ""))
+        binding.etJitterMeters.setText(state.getString(STATE_JITTER, ""))
+        binding.switchBlockWifi.isChecked = state.getBoolean(STATE_BLOCK_WIFI, true)
+        binding.switchBlockCell.isChecked = state.getBoolean(STATE_BLOCK_CELL, true)
+        binding.switchStripMock.isChecked = state.getBoolean(STATE_STRIP_MOCK, false)
+        isProgrammaticUpdate = false
+        markUnsaved()
+        updateModeBadge()
+        updateScopeBadge()
+        updateWgsPreview()
+        updateRoutePreview()
+    }
+
+    private fun quantizeSpeed(raw: Float): Float {
+        val finite = if (raw.isFinite()) raw else 1.4f
+        val clamped = finite.coerceIn(0.5f, 30.0f)
+        return ((clamped * 10.0f).roundToInt() / 10.0f).coerceIn(0.5f, 30.0f)
     }
 
     private fun initCompanion() {
@@ -258,10 +401,18 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateWorkModeUi(mode: WorkMode) {
         val isStandalone = (mode == WorkMode.STANDALONE)
+        val lsposedEnabled = !isStandalone
         binding.tvWorkModeHint.setText(
             if (isStandalone) R.string.hint_mode_standalone else R.string.hint_mode_lsposed
         )
         binding.tvStandaloneAppsNotice.visibility = if (isStandalone) View.VISIBLE else View.GONE
+        binding.switchGlobalMode.isEnabled = lsposedEnabled
+        binding.btnSelectApps.isEnabled = lsposedEnabled
+        binding.etTargetPackages.isEnabled = lsposedEnabled
+        binding.switchBlockWifi.isEnabled = lsposedEnabled
+        binding.switchBlockCell.isEnabled = lsposedEnabled
+        binding.switchStripMock.isEnabled = lsposedEnabled
+        binding.cardScope.alpha = if (lsposedEnabled) 1.0f else 0.65f
         refreshStatusBadge()
         updateScopeBadge()
     }
@@ -349,6 +500,10 @@ class MainActivity : AppCompatActivity() {
 
         binding.btnManageFavorites.setOnClickListener {
             val (lat, lng) = getCurrentInputs()
+            if (!CoordinateConverter.isValidCoordinate(lat, lng)) {
+                Snackbar.make(binding.root, R.string.msg_invalid_coords, Snackbar.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
             FavoritesDialog.show(
                 activity = this,
                 currentLat = lat,
@@ -398,6 +553,10 @@ class MainActivity : AppCompatActivity() {
 
         binding.btnRouteStartUseCurrent.setOnClickListener {
             val (lat, lng) = getCurrentInputs()
+            if (!CoordinateConverter.isValidCoordinate(lat, lng)) {
+                Snackbar.make(binding.root, R.string.msg_invalid_coords, Snackbar.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
             binding.etRouteStartLat.setText(String.format(Locale.US, "%.6f", lat))
             binding.etRouteStartLng.setText(String.format(Locale.US, "%.6f", lng))
             markUnsaved()
@@ -439,6 +598,16 @@ class MainActivity : AppCompatActivity() {
             val sLng = binding.etRouteStartLng.text?.toString().orEmpty()
             val eLat = binding.etRouteEndLat.text?.toString().orEmpty()
             val eLng = binding.etRouteEndLng.text?.toString().orEmpty()
+            val sLatNum = sLat.toDoubleOrNull() ?: Double.NaN
+            val sLngNum = sLng.toDoubleOrNull() ?: Double.NaN
+            val eLatNum = eLat.toDoubleOrNull() ?: Double.NaN
+            val eLngNum = eLng.toDoubleOrNull() ?: Double.NaN
+            if (!CoordinateConverter.isValidCoordinate(sLatNum, sLngNum) ||
+                !CoordinateConverter.isValidCoordinate(eLatNum, eLngNum)
+            ) {
+                Snackbar.make(binding.root, R.string.msg_invalid_route_coords, Snackbar.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
 
             isProgrammaticUpdate = true
             binding.etRouteStartLat.setText(eLat)
@@ -454,6 +623,10 @@ class MainActivity : AppCompatActivity() {
 
         binding.btnRouteEndUseCurrent.setOnClickListener {
             val (lat, lng) = getCurrentInputs()
+            if (!CoordinateConverter.isValidCoordinate(lat, lng)) {
+                Snackbar.make(binding.root, R.string.msg_invalid_coords, Snackbar.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
             binding.etRouteEndLat.setText(String.format(Locale.US, "%.6f", lat))
             binding.etRouteEndLng.setText(String.format(Locale.US, "%.6f", lng))
             markUnsaved()
@@ -499,21 +672,34 @@ class MainActivity : AppCompatActivity() {
             updateRoutePreview()
         }
 
-        binding.chipSpeedWalk.setOnClickListener { binding.sliderRouteSpeed.value = 1.4f }
-        binding.chipSpeedJog.setOnClickListener { binding.sliderRouteSpeed.value = 2.8f }
-        binding.chipSpeedBike.setOnClickListener { binding.sliderRouteSpeed.value = 4.5f }
-        binding.chipSpeedDrive.setOnClickListener { binding.sliderRouteSpeed.value = 12.0f }
+        binding.chipSpeedWalk.setOnClickListener { binding.sliderRouteSpeed.value = 1.4f; markUnsaved() }
+        binding.chipSpeedJog.setOnClickListener { binding.sliderRouteSpeed.value = 2.8f; markUnsaved() }
+        binding.chipSpeedBike.setOnClickListener { binding.sliderRouteSpeed.value = 4.5f; markUnsaved() }
+        binding.chipSpeedDrive.setOnClickListener { binding.sliderRouteSpeed.value = 12.0f; markUnsaved() }
 
-        binding.btnModePingPong.setOnClickListener { markUnsaved() }
-        binding.btnModeOnce.setOnClickListener { markUnsaved() }
-        binding.btnModeLoop.setOnClickListener { markUnsaved() }
+        binding.btnModePingPong.setOnClickListener { markUnsaved(); updateRoutePreview() }
+        binding.btnModeOnce.setOnClickListener { markUnsaved(); updateRoutePreview() }
+        binding.btnModeLoop.setOnClickListener { markUnsaved(); updateRoutePreview() }
 
         binding.btnResetRouteTimer.setOnClickListener {
-            currentRouteStartTimeMs = System.currentTimeMillis()
-            saveConfiguration(showFeedback = false)
-            companion.setState(StatusCompanion.State.SUCCESS, "已回到起点", autoRevertMs = 2500L)
-            Snackbar.make(binding.root, R.string.msg_route_reset, Snackbar.LENGTH_SHORT).show()
-            updateRoutePreview()
+            val saved = ConfigManager.AppConfigStore.load(this)
+            val newWallMs = System.currentTimeMillis()
+            val newElapsedMs = SystemClock.elapsedRealtime()
+            val updated = saved.copy(
+                routeStartTimeMs = newWallMs,
+                routeStartElapsedMs = newElapsedMs
+            )
+            val ok = ConfigManager.AppConfigStore.save(this, updated)
+            if (ok) {
+                currentRouteStartTimeMs = newWallMs
+                currentRouteStartElapsedMs = newElapsedMs
+                lastSavedConfig = updated
+                companion.setState(StatusCompanion.State.SUCCESS, "已回到起点", autoRevertMs = 2500L)
+                Snackbar.make(binding.root, R.string.msg_route_reset, Snackbar.LENGTH_SHORT).show()
+                updateRoutePreview()
+            } else {
+                Snackbar.make(binding.root, R.string.msg_save_fail, Snackbar.LENGTH_LONG).show()
+            }
         }
     }
 
@@ -553,14 +739,28 @@ class MainActivity : AppCompatActivity() {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
             override fun afterTextChanged(s: Editable?) {
-                if (!isProgrammaticUpdate) {
-                    val parsed = parsePackageText(s?.toString().orEmpty())
+                if (isProgrammaticUpdate) return
+                markUnsaved()
+                pendingPackageParseRunnable?.let { uiHandler.removeCallbacks(it) }
+                val raw = s?.toString().orEmpty()
+                val task = Runnable {
+                    if (isFinishing || isDestroyed) return@Runnable
+                    val parsed = parsePackageText(raw)
+                    val (allowed, blocked) = RestrictedPackages.filterAllowed(parsed)
                     selectedPackages.clear()
-                    selectedPackages.addAll(parsed)
+                    selectedPackages.addAll(allowed)
                     renderSelectedAppChips()
                     updateScopeBadge()
-                    markUnsaved()
+                    if (blocked.isNotEmpty()) {
+                        Snackbar.make(
+                            binding.root,
+                            "已自动排除受合规保护限制的应用（${blocked.size} 个）",
+                            Snackbar.LENGTH_SHORT
+                        ).show()
+                    }
                 }
+                pendingPackageParseRunnable = task
+                uiHandler.postDelayed(task, 300L)
             }
         })
 
@@ -715,31 +915,36 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun parsePackageText(raw: String): Set<String> {
-        return raw.split(',', '\n', ' ', ';')
-            .map { it.trim() }
-            .filter { it.isNotBlank() }
-            .toSet()
+        return ConfigManager.parseTargetPackages(raw)
     }
 
     private fun handleCoordSystemChange(target: CoordSystem) {
         val current = getSelectedCoordSystem()
         if (current == target) return
 
-        val (lat, lng) = getCurrentInputs()
-        if (CoordinateConverter.isValidCoordinate(lat, lng)) {
-            val converted = if (target == CoordSystem.WGS84) {
-                CoordinateConverter.gcj02ToWgs84(lat, lng)
-            } else {
-                CoordinateConverter.wgs84ToGcj02(lat, lng)
+        fun convertField(latField: android.widget.EditText, lngField: android.widget.EditText) {
+            val latVal = latField.text?.toString()?.toDoubleOrNull() ?: Double.NaN
+            val lngVal = lngField.text?.toString()?.toDoubleOrNull() ?: Double.NaN
+            if (CoordinateConverter.isValidCoordinate(latVal, lngVal)) {
+                val converted = if (target == CoordSystem.WGS84) {
+                    CoordinateConverter.gcj02ToWgs84(latVal, lngVal)
+                } else {
+                    CoordinateConverter.wgs84ToGcj02(latVal, lngVal)
+                }
+                latField.setText(String.format(Locale.US, "%.6f", converted.lat))
+                lngField.setText(String.format(Locale.US, "%.6f", converted.lng))
             }
-            isProgrammaticUpdate = true
-            binding.etLatitude.setText(String.format(Locale.US, "%.6f", converted.lat))
-            binding.etLongitude.setText(String.format(Locale.US, "%.6f", converted.lng))
-            isProgrammaticUpdate = false
         }
+
+        isProgrammaticUpdate = true
+        convertField(binding.etLatitude, binding.etLongitude)
+        convertField(binding.etRouteStartLat, binding.etRouteStartLng)
+        convertField(binding.etRouteEndLat, binding.etRouteEndLng)
+        isProgrammaticUpdate = false
         setCoordSystem(target)
         markUnsaved()
         updateWgsPreview()
+        updateRoutePreview()
     }
 
     private fun getSelectedCoordSystem(): CoordSystem {
@@ -810,12 +1015,20 @@ class MainActivity : AppCompatActivity() {
         val speedMs = binding.sliderRouteSpeed.value
         val loopMode = getSelectedRouteLoopMode()
         val nowMs = System.currentTimeMillis()
-        val elapsedSec = if (currentRouteStartTimeMs > 0 && nowMs >= currentRouteStartTimeMs) {
-            (nowMs - currentRouteStartTimeMs) / 1000.0
+        val nowElapsedMs = SystemClock.elapsedRealtime()
+        val elapsedSec = if (currentRouteStartTimeMs > 0L) {
+            MockLocationFactory.computeElapsedRouteSeconds(
+                config = MockConfig(
+                    routeStartTimeMs = currentRouteStartTimeMs,
+                    routeStartElapsedMs = currentRouteStartElapsedMs
+                ),
+                nowWallMs = nowMs,
+                nowElapsedMs = nowElapsedMs
+            )
         } else 0.0
 
         val totalDistM = CoordinateConverter.haversineDistanceMeters(sWgs.lat, sWgs.lng, eWgs.lat, eWgs.lng)
-        val totalSec = if (speedMs > 0) totalDistM / speedMs.toDouble() else 0.0
+        val totalSec = if (speedMs > 0f) totalDistM / speedMs.toDouble() else 0.0
 
         val routeResult = CoordinateConverter.interpolateRoutePosition(
             startLat = sWgs.lat,
@@ -829,19 +1042,31 @@ class MainActivity : AppCompatActivity() {
 
         val progressPercent = (routeResult.progressFraction * 100.0).coerceIn(0.0, 100.0)
         binding.progressRoute.progress = progressPercent.toInt()
-        binding.tvRouteProgressPercent.text = String.format(Locale.ROOT, "进度 %.0f%%", progressPercent)
+        val onceArrived = (loopMode == RouteLoopMode.ONCE && totalSec > 0.0 && elapsedSec >= totalSec)
+        binding.tvRouteProgressPercent.text = if (onceArrived) {
+            "进度 100% · 已到达终点"
+        } else {
+            String.format(Locale.ROOT, "进度 %.0f%%", progressPercent)
+        }
 
-        val remSec = (totalSec - (elapsedSec % (if (totalSec > 0) totalSec else 1.0))).coerceAtLeast(0.0).toInt()
+        val remSec = when {
+            onceArrived -> 0
+            totalSec <= 0.0 -> 0
+            currentRouteStartTimeMs <= 0L -> totalSec.toInt()
+            loopMode == RouteLoopMode.ONCE -> (totalSec - elapsedSec).coerceAtLeast(0.0).toInt()
+            else -> (totalSec - (elapsedSec % totalSec)).coerceAtLeast(0.0).toInt()
+        }
         val etaStr = String.format(Locale.ROOT, "%02d:%02d", remSec / 60, remSec % 60)
         binding.tvRouteDistanceEta.text = String.format(Locale.ROOT, "%.2f km / %s", totalDistM / 1000.0, etaStr)
 
+        val displaySpeedMps = if (currentRouteStartTimeMs <= 0L && !onceArrived) speedMs else routeResult.speedMps
         val cardinal = getCardinalDirection(routeResult.bearingDegrees)
         binding.tvRouteBearingSpeed.text = String.format(
             Locale.ROOT,
             "%.0f° %s / %.1f km/h",
             routeResult.bearingDegrees,
             cardinal,
-            routeResult.speedMps * 3.6f
+            displaySpeedMps * 3.6f
         )
 
         binding.tvRouteCurrentCoord.text = String.format(
@@ -896,6 +1121,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun loadSavedConfig() {
         val cfg = ConfigManager.AppConfigStore.load(this)
+        lastSavedConfig = cfg
+        currentAltitudeMeters = cfg.altitudeMeters
         isProgrammaticUpdate = true
 
         setWorkMode(cfg.workMode)
@@ -928,7 +1155,7 @@ class MainActivity : AppCompatActivity() {
         binding.etRouteEndLat.setText(String.format(Locale.US, "%.6f", cfg.routeEndInputLat))
         binding.etRouteEndLng.setText(String.format(Locale.US, "%.6f", cfg.routeEndInputLng))
 
-        val speed = cfg.routeSpeedMps.coerceIn(0.5f, 30.0f)
+        val speed = quantizeSpeed(cfg.routeSpeedMps)
         binding.sliderRouteSpeed.value = speed
         binding.tvSpeedDisplay.text = String.format(Locale.ROOT, "%.1f m/s (%.1f km/h)", speed, speed * 3.6f)
 
@@ -940,6 +1167,7 @@ class MainActivity : AppCompatActivity() {
             }
         )
         currentRouteStartTimeMs = cfg.routeStartTimeMs
+        currentRouteStartElapsedMs = cfg.routeStartElapsedMs
 
         isProgrammaticUpdate = false
         markSaved()
@@ -948,15 +1176,24 @@ class MainActivity : AppCompatActivity() {
         updateRoutePreview()
     }
 
-    private fun saveConfiguration(showFeedback: Boolean) {
+    private fun saveConfiguration(showFeedback: Boolean): Boolean {
         val (lat, lng) = getCurrentInputs()
         if (!CoordinateConverter.isValidCoordinate(lat, lng)) {
             Snackbar.make(binding.root, R.string.msg_invalid_coords, Snackbar.LENGTH_LONG).show()
-            return
+            return false
         }
 
         val workMode = getSelectedWorkMode()
         val global = binding.switchGlobalMode.isChecked
+        pendingPackageParseRunnable?.let {
+            uiHandler.removeCallbacks(it)
+            pendingPackageParseRunnable = null
+        }
+        val manualText = binding.etTargetPackages.text?.toString().orEmpty()
+        if (binding.tilTargetPackages.visibility == View.VISIBLE && manualText.isNotBlank()) {
+            selectedPackages.clear()
+            selectedPackages.addAll(parsePackageText(manualText))
+        }
         val (allowedPkgs, blockedPkgs) = RestrictedPackages.filterAllowed(selectedPackages)
         if (blockedPkgs.isNotEmpty()) {
             selectedPackages.clear()
@@ -975,29 +1212,52 @@ class MainActivity : AppCompatActivity() {
         } else {
             if (allowedPkgs.isEmpty()) {
                 Snackbar.make(binding.root, R.string.msg_invalid_packages, Snackbar.LENGTH_LONG).show()
-                return
+                return false
             }
             allowedPkgs
         }
 
-        val sLat = binding.etRouteStartLat.text?.toString()?.toDoubleOrNull() ?: lat
-        val sLng = binding.etRouteStartLng.text?.toString()?.toDoubleOrNull() ?: lng
-        val eLat = binding.etRouteEndLat.text?.toString()?.toDoubleOrNull() ?: lat
-        val eLng = binding.etRouteEndLng.text?.toString()?.toDoubleOrNull() ?: lng
-
         val routeEnabled = binding.switchEnableRoute.isChecked
-        if (routeEnabled && (!CoordinateConverter.isValidCoordinate(sLat, sLng) || !CoordinateConverter.isValidCoordinate(eLat, eLng))) {
+        val rawSLat = binding.etRouteStartLat.text?.toString()?.toDoubleOrNull() ?: Double.NaN
+        val rawSLng = binding.etRouteStartLng.text?.toString()?.toDoubleOrNull() ?: Double.NaN
+        val rawELat = binding.etRouteEndLat.text?.toString()?.toDoubleOrNull() ?: Double.NaN
+        val rawELng = binding.etRouteEndLng.text?.toString()?.toDoubleOrNull() ?: Double.NaN
+        val validStart = CoordinateConverter.isValidCoordinate(rawSLat, rawSLng)
+        val validEnd = CoordinateConverter.isValidCoordinate(rawELat, rawELng)
+        if (routeEnabled && (!validStart || !validEnd)) {
             Snackbar.make(binding.root, R.string.msg_invalid_route_coords, Snackbar.LENGTH_LONG).show()
-            return
+            return false
         }
+        val sLat = if (validStart) rawSLat else lastSavedConfig.routeStartInputLat
+        val sLng = if (validStart) rawSLng else lastSavedConfig.routeStartInputLng
+        val eLat = if (validEnd) rawELat else lastSavedConfig.routeEndInputLat
+        val eLng = if (validEnd) rawELng else lastSavedConfig.routeEndInputLng
 
-        val accMin = binding.etAccuracyMin.text?.toString()?.toFloatOrNull() ?: 5.0f
-        val accMax = binding.etAccuracyMax.text?.toString()?.toFloatOrNull() ?: 15.0f
-        val jitter = binding.etJitterMeters.text?.toString()?.toDoubleOrNull() ?: 2.5
-        val speed = binding.sliderRouteSpeed.value
+        val accMinRaw = binding.etAccuracyMin.text?.toString()?.toFloatOrNull()
+        val accMaxRaw = binding.etAccuracyMax.text?.toString()?.toFloatOrNull()
+        val jitterRaw = binding.etJitterMeters.text?.toString()?.toDoubleOrNull()
+        if ((accMinRaw != null && !accMinRaw.isFinite()) ||
+            (accMaxRaw != null && !accMaxRaw.isFinite()) ||
+            (jitterRaw != null && !jitterRaw.isFinite())
+        ) {
+            Snackbar.make(binding.root, R.string.msg_invalid_coords, Snackbar.LENGTH_LONG).show()
+            return false
+        }
+        val accMin = (accMinRaw ?: 5.0f).coerceIn(1.0f, 500.0f)
+        val accMax = (accMaxRaw ?: 15.0f).coerceIn(1.0f, 500.0f)
+        val jitter = (jitterRaw ?: 2.5).coerceIn(0.0, 200.0)
+        val speed = quantizeSpeed(binding.sliderRouteSpeed.value)
 
-        if (currentRouteStartTimeMs <= 0L && routeEnabled) {
+        val endpointsChanged = (
+            kotlin.math.abs(sLat - lastSavedConfig.routeStartInputLat) > 1e-7 ||
+                kotlin.math.abs(sLng - lastSavedConfig.routeStartInputLng) > 1e-7 ||
+                kotlin.math.abs(eLat - lastSavedConfig.routeEndInputLat) > 1e-7 ||
+                kotlin.math.abs(eLng - lastSavedConfig.routeEndInputLng) > 1e-7
+            )
+        val routeTurnedOn = routeEnabled && !lastSavedConfig.routeEnabled
+        if (routeEnabled && (currentRouteStartTimeMs <= 0L || routeTurnedOn || endpointsChanged)) {
             currentRouteStartTimeMs = System.currentTimeMillis()
+            currentRouteStartElapsedMs = SystemClock.elapsedRealtime()
         }
 
         val config = MockConfig(
@@ -1013,7 +1273,8 @@ class MainActivity : AppCompatActivity() {
             stripMockFlags = binding.switchStripMock.isChecked,
             accuracyMinMeters = minOf(accMin, accMax),
             accuracyMaxMeters = maxOf(accMin, accMax),
-            jitterMeters = jitter.coerceAtLeast(0.0),
+            jitterMeters = jitter,
+            altitudeMeters = currentAltitudeMeters.takeIf { it.isFinite() } ?: 45.0,
             routeEnabled = routeEnabled,
             routeStartInputLat = sLat,
             routeStartInputLng = sLng,
@@ -1021,14 +1282,18 @@ class MainActivity : AppCompatActivity() {
             routeEndInputLng = eLng,
             routeSpeedMps = speed,
             routeLoopMode = getSelectedRouteLoopMode(),
-            routeStartTimeMs = currentRouteStartTimeMs
+            routeStartTimeMs = currentRouteStartTimeMs,
+            routeStartElapsedMs = currentRouteStartElapsedMs
         )
 
         val ok = ConfigManager.AppConfigStore.save(this, config)
         if (ok) {
+            lastSavedConfig = ConfigManager.AppConfigStore.load(this)
             markSaved()
             updateModeBadge()
+            updateRoutePreview()
             applyWorkModeRuntime(config, showFeedback)
+            return true
         } else {
             Snackbar.make(
                 binding.root,
@@ -1039,11 +1304,46 @@ class MainActivity : AppCompatActivity() {
                 },
                 Snackbar.LENGTH_LONG
             ).show()
+            return false
+        }
+    }
+
+    private fun ensureNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    private fun startStandaloneServiceSafely(showFeedback: Boolean, successMsg: String): Boolean {
+        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+            pendingStandaloneStart = true
+            return false
+        }
+        return try {
+            ensureNotificationPermissionIfNeeded()
+            StandaloneLocationService.start(this)
+            pendingStandaloneStart = false
+            uiHandler.postDelayed({ if (!isFinishing && !isDestroyed) refreshStatusBadge() }, 300L)
+            if (showFeedback) {
+                companion.setState(StatusCompanion.State.SUCCESS, "独立模式已启动", autoRevertMs = 2800L)
+                Snackbar.make(binding.root, successMsg, Snackbar.LENGTH_LONG).show()
+            }
+            true
+        } catch (t: Throwable) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && t is ForegroundServiceStartNotAllowedException) {
+                pendingStandaloneStart = true
+            } else {
+                Snackbar.make(binding.root, "启动独立模式失败，请回到前台重试", Snackbar.LENGTH_LONG).show()
+            }
+            false
         }
     }
 
     private fun applyWorkModeRuntime(config: MockConfig, showFeedback: Boolean) {
         if (config.workMode == WorkMode.LSPOSED || !config.enabled) {
+            pendingStandaloneStart = false
             StandaloneLocationService.stop(this)
             refreshStatusBadge()
             if (showFeedback) {
@@ -1054,12 +1354,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         if (RootShellHelper.hasMockLocationPermission(this)) {
-            StandaloneLocationService.start(this)
-            uiHandler.postDelayed({ refreshStatusBadge() }, 300L)
-            if (showFeedback) {
-                companion.setState(StatusCompanion.State.SUCCESS, "独立模式已启动", autoRevertMs = 2800L)
-                Snackbar.make(binding.root, "独立模式已启动，正在推送测试位置", Snackbar.LENGTH_LONG).show()
-            }
+            startStandaloneServiceSafely(showFeedback, "独立模式已启动，正在推送测试位置")
             return
         }
 
@@ -1069,13 +1364,13 @@ class MainActivity : AppCompatActivity() {
                 RootShellHelper.hasMockLocationPermission(this)
             uiHandler.post {
                 if (isFinishing || isDestroyed) return@post
+                val latest = ConfigManager.AppConfigStore.load(this)
+                if (latest.workMode != WorkMode.STANDALONE || !latest.enabled) {
+                    refreshStatusBadge()
+                    return@post
+                }
                 if (granted) {
-                    StandaloneLocationService.start(this)
-                    uiHandler.postDelayed({ refreshStatusBadge() }, 300L)
-                    if (showFeedback) {
-                        companion.setState(StatusCompanion.State.SUCCESS, "Root 授权成功", autoRevertMs = 2800L)
-                        Snackbar.make(binding.root, "已通过 Root 自动授权并启动独立模式", Snackbar.LENGTH_LONG).show()
-                    }
+                    startStandaloneServiceSafely(showFeedback, "已通过 Root 自动授权并启动独立模式")
                 } else {
                     refreshStatusBadge()
                     showMockPermissionGuideSnackbar()
@@ -1099,14 +1394,30 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        val saved = ConfigManager.AppConfigStore.load(this)
+        lastSavedConfig = saved
         if (!hasUnsavedChanges) {
-            val savedEnabled = ConfigManager.AppConfigStore.load(this).enabled
-            if (binding.switchEnableMock.isChecked != savedEnabled) {
+            if (binding.switchEnableMock.isChecked != saved.enabled) {
                 isProgrammaticUpdate = true
-                binding.switchEnableMock.isChecked = savedEnabled
+                binding.switchEnableMock.isChecked = saved.enabled
                 isProgrammaticUpdate = false
                 updateModeBadge()
             }
+        }
+        if (pendingStandaloneStart && saved.workMode == WorkMode.STANDALONE && saved.enabled) {
+            if (RootShellHelper.hasMockLocationPermission(this)) {
+                startStandaloneServiceSafely(showFeedback = true, "独立模式已恢复启动")
+            } else {
+                pendingStandaloneStart = false
+            }
+        } else if (saved.workMode == WorkMode.STANDALONE && saved.enabled && !StandaloneLocationService.isRunning) {
+            Snackbar.make(
+                binding.root,
+                "配置已开启，但独立定位服务当前未运行",
+                Snackbar.LENGTH_LONG
+            ).setAction("立即启动") {
+                applyWorkModeRuntime(saved, showFeedback = true)
+            }.show()
         }
         refreshStatusBadge()
         uiHandler.post(routeTicker)
@@ -1118,6 +1429,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        uiHandler.removeCallbacksAndMessages(null)
+        pendingPackageParseRunnable = null
         try {
             unregisterReceiver(standaloneStateReceiver)
         } catch (_: Throwable) {
@@ -1125,5 +1438,30 @@ class MainActivity : AppCompatActivity() {
         bgExecutor.shutdownNow()
         companion.onDestroy()
         super.onDestroy()
+    }
+
+    companion object {
+        private const val STATE_NAV_ID = "state_nav_id"
+        private const val STATE_UNSAVED = "state_unsaved"
+        private const val STATE_WORK_MODE = "state_work_mode"
+        private const val STATE_ENABLED = "state_enabled"
+        private const val STATE_CRS = "state_crs"
+        private const val STATE_LAT = "state_lat"
+        private const val STATE_LNG = "state_lng"
+        private const val STATE_ROUTE_ENABLED = "state_route_enabled"
+        private const val STATE_RS_LAT = "state_rs_lat"
+        private const val STATE_RS_LNG = "state_rs_lng"
+        private const val STATE_RE_LAT = "state_re_lat"
+        private const val STATE_RE_LNG = "state_re_lng"
+        private const val STATE_ROUTE_SPEED = "state_route_speed"
+        private const val STATE_ROUTE_LOOP = "state_route_loop"
+        private const val STATE_GLOBAL = "state_global"
+        private const val STATE_PKGS = "state_pkgs"
+        private const val STATE_ACC_MIN = "state_acc_min"
+        private const val STATE_ACC_MAX = "state_acc_max"
+        private const val STATE_JITTER = "state_jitter"
+        private const val STATE_BLOCK_WIFI = "state_block_wifi"
+        private const val STATE_BLOCK_CELL = "state_block_cell"
+        private const val STATE_STRIP_MOCK = "state_strip_mock"
     }
 }

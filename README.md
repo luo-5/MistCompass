@@ -2,7 +2,7 @@
 
 > 基于 **Kotlin + Android + LSPosed API** 的开源 Android GNSS 位置调试与位置隐私研究工具（**双模架构：默认免 LSPosed 独立模式 + 可选 LSPosed 增强模式**）。
 >
-> **许可证：** `GPL-3.0-only` | **当前版本：** `v0.0.1` | **仓库地址：** <https://github.com/luo-5/MistCompass>  
+> **许可证：** `GPL-3.0-only` | **当前版本：** `v0.0.2` | **仓库地址：** <https://github.com/luo-5/MistCompass>  
 > **English Documentation:** [README_EN.md](./README_EN.md)
 
 ---
@@ -55,8 +55,14 @@
 # 1. 配置 local.properties（指向本地 Android SDK）
 # sdk.dir=C\:\\Users\\<User>\\android-dev\\android-sdk
 
-# 2. 运行单元测试与 Debug 构建
-.\gradlew.bat test assembleDebug
+# 2. 运行单元测试与 Debug 构建（建议可用内存 >= 2 GB）
+# Windows:
+.\gradlew.bat testDebugUnitTest assembleDebug
+# Linux / macOS:
+./gradlew testDebugUnitTest assembleDebug
+
+# 3. 校验地图选点脚本逻辑
+node scripts/test_map_picker.mjs
 ```
 
 Release 签名支持通过根目录 `keystore.properties`（已被 `.gitignore` 忽略）或环境变量 `MISTCOMPASS_STORE_FILE`、`MISTCOMPASS_STORE_PASSWORD`、`MISTCOMPASS_KEY_ALIAS`、`MISTCOMPASS_KEY_PASSWORD` 注入。
