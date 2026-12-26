@@ -84,3 +84,27 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
 }
+
+// Give zh-CN an explicit resource match even when English is the next system locale.
+// Keep the default Chinese strings as the single source for both configurations.
+abstract class GenerateChineseResources : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val strings: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun generate() {
+        strings.get().asFile.copyTo(outputDir.file("values-zh/strings.xml").get().asFile, overwrite = true)
+    }
+}
+
+androidComponents.onVariants { variant ->
+    val generate = tasks.register<GenerateChineseResources>("generate${variant.name.replaceFirstChar { it.uppercase() }}ChineseResources") {
+        strings.set(layout.projectDirectory.file("src/main/res/values/strings.xml"))
+        outputDir.set(layout.buildDirectory.dir("generated/chineseRes/${variant.name}"))
+    }
+    variant.sources.res?.addGeneratedSourceDirectory(generate, GenerateChineseResources::outputDir)
+}

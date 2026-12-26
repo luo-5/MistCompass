@@ -13,6 +13,7 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:scaleType="centerCrop"
+        android:foreground="@color/mist_overlay"
         android:src="@drawable/bg_main_mist"
         tools:ignore="ContentDescription" />
 
@@ -78,7 +79,9 @@
                         <TextView
                             android:id="@+id/tvStatusBadge"
                             android:layout_width="wrap_content"
+                            android:gravity="center_vertical"
                             android:layout_height="wrap_content"
+                            android:minHeight="48dp"
                             android:background="@drawable/bg_glass_pill"
                             android:clickable="true"
                             android:focusable="true"
@@ -97,7 +100,7 @@
                             android:background="@drawable/bg_glass_pill"
                             android:paddingHorizontal="8dp"
                             android:paddingVertical="2dp"
-                            android:text="全部应用"
+                            android:text="@string/scope_all"
                             android:textColor="@color/sky_dark"
                             android:textSize="11sp"
                             android:textStyle="bold" />
@@ -106,8 +109,8 @@
 
                 <ImageButton
                     android:id="@+id/btnAbout"
-                    android:layout_width="40dp"
-                    android:layout_height="40dp"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:contentDescription="@string/cd_about_button"
                     android:padding="8dp"
@@ -176,7 +179,7 @@
                         <com.google.android.material.button.MaterialButtonToggleGroup
                             android:id="@+id/toggleWorkMode"
                             android:layout_width="match_parent"
-                            android:layout_height="38dp"
+                            android:layout_height="48dp"
                             android:layout_marginTop="6dp"
                             app:checkedButton="@id/btnModeStandalone"
                             app:selectionRequired="true"
@@ -186,7 +189,7 @@
                                 android:id="@+id/btnModeStandalone"
                                 style="@style/Widget.Material3.Button.OutlinedButton"
                                 android:layout_width="0dp"
-                                android:layout_height="38dp"
+                                android:layout_height="48dp"
                                 android:layout_weight="1"
                                 android:insetTop="0dp"
                                 android:insetBottom="0dp"
@@ -201,7 +204,7 @@
                                 android:id="@+id/btnModeLsposed"
                                 style="@style/Widget.Material3.Button.OutlinedButton"
                                 android:layout_width="0dp"
-                                android:layout_height="38dp"
+                                android:layout_height="48dp"
                                 android:layout_weight="1"
                                 android:insetTop="0dp"
                                 android:insetBottom="0dp"
@@ -242,7 +245,7 @@
                                     android:background="@drawable/bg_glass_pill"
                                     android:paddingHorizontal="8dp"
                                     android:paddingVertical="2dp"
-                                    android:text="定点模式"
+                                    android:text="@string/mode_point"
                                     android:textColor="@color/sky_deep"
                                     android:textSize="12sp"
                                     android:textStyle="bold" />
@@ -251,7 +254,7 @@
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
                                     android:layout_marginTop="6dp"
-                                    android:text="开启后，目标应用将使用下方位置"
+                                    android:text="@string/simulation_help"
                                     android:textColor="@color/text_muted"
                                     android:textSize="12sp" />
                             </LinearLayout>
@@ -292,6 +295,7 @@
                             android:id="@+id/toggleCoordSystem"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
+                            android:minHeight="48dp"
                             android:layout_marginTop="10dp"
                             app:checkedButton="@id/btnCoordGcj02"
                             app:selectionRequired="true"
@@ -302,6 +306,7 @@
                                 style="@style/Widget.Material3.Button.OutlinedButton"
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
+                                android:minHeight="48dp"
                                 android:layout_weight="1"
                                 android:text="@string/coord_gcj02"
                                 android:textColor="@color/sky_dark"
@@ -313,6 +318,7 @@
                                 style="@style/Widget.Material3.Button.OutlinedButton"
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
+                                android:minHeight="48dp"
                                 android:layout_weight="1"
                                 android:text="@string/coord_wgs84"
                                 android:textColor="@color/sky_dark"
@@ -372,7 +378,7 @@
                         <androidx.appcompat.widget.AppCompatButton
                             android:id="@+id/btnPickOnMap"
                             android:layout_width="match_parent"
-                            android:layout_height="44dp"
+                            android:layout_height="48dp"
                             android:layout_marginTop="12dp"
                             android:background="@drawable/bg_btn_primary_gradient"
                             android:stateListAnimator="@null"
@@ -391,7 +397,7 @@
                                 android:id="@+id/btnPasteCoords"
                                 style="@style/Widget.Material3.Button.TonalButton"
                                 android:layout_width="0dp"
-                                android:layout_height="40dp"
+                                android:layout_height="48dp"
                                 android:layout_marginEnd="4dp"
                                 android:layout_weight="1"
                                 android:text="@string/btn_paste_coords"
@@ -403,10 +409,10 @@
                                 android:id="@+id/btnCopyCoords"
                                 style="@style/Widget.Material3.Button.TonalButton"
                                 android:layout_width="0dp"
-                                android:layout_height="40dp"
+                                android:layout_height="48dp"
                                 android:layout_marginStart="4dp"
                                 android:layout_weight="1"
-                                android:text="复制坐标"
+                                android:text="@string/copy_coordinates"
                                 android:textColor="@color/sky_dark"
                                 android:textSize="12sp"
                                 app:backgroundTint="@color/sky_soft_bg" />
@@ -442,7 +448,9 @@
                             <TextView
                                 android:id="@+id/btnAddFavorite"
                                 android:layout_width="wrap_content"
+                                android:gravity="center_vertical"
                                 android:layout_height="wrap_content"
+                                android:minHeight="48dp"
                                 android:background="@drawable/bg_btn_secondary_glass"
                                 android:clickable="true"
                                 android:focusable="true"
@@ -456,7 +464,9 @@
                             <TextView
                                 android:id="@+id/btnManageFavorites"
                                 android:layout_width="wrap_content"
+                                android:gravity="center_vertical"
                                 android:layout_height="wrap_content"
+                                android:minHeight="48dp"
                                 android:layout_marginStart="6dp"
                                 android:background="@drawable/bg_btn_secondary_glass"
                                 android:clickable="true"
@@ -574,7 +584,7 @@
                                     android:id="@+id/tvRouteProgressPercent"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:text="进度 0%"
+                                    android:text="@string/progress_zero"
                                     android:textColor="@color/sky_deep"
                                     android:textSize="12sp"
                                     android:textStyle="bold" />
@@ -594,7 +604,7 @@
                                         <TextView
                                             android:layout_width="wrap_content"
                                             android:layout_height="wrap_content"
-                                            android:text="距离 / 预计用时"
+                                            android:text="@string/route_eta"
                                             android:textColor="@color/text_muted"
                                             android:textSize="11sp" />
 
@@ -617,7 +627,7 @@
                                         <TextView
                                             android:layout_width="wrap_content"
                                             android:layout_height="wrap_content"
-                                            android:text="方向 / 速度"
+                                            android:text="@string/route_heading"
                                             android:textColor="@color/text_muted"
                                             android:textSize="11sp" />
 
@@ -638,7 +648,7 @@
                                     android:layout_height="wrap_content"
                                     android:layout_marginTop="6dp"
                                     android:fontFamily="monospace"
-                                    android:text="当前位置: --, --"
+                                    android:text="@string/position_empty"
                                     android:textColor="@color/sky_dark"
                                     android:textSize="11sp" />
                             </LinearLayout>
@@ -658,7 +668,7 @@
                             android:id="@+id/btnResetRouteTimer"
                             style="@style/Widget.Material3.Button.TonalButton"
                             android:layout_width="match_parent"
-                            android:layout_height="40dp"
+                            android:layout_height="48dp"
                             android:layout_marginTop="10dp"
                             android:text="@string/btn_reset_route_timer"
                             android:textColor="@color/sky_dark"
@@ -680,7 +690,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="起点与终点"
+                            android:text="@string/route_points"
                             android:textColor="@color/text_bright"
                             android:textSize="15sp"
                             android:textStyle="bold" />
@@ -690,7 +700,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
-                            android:text="🚩 起点"
+                            android:text="@string/route_start"
                             android:textColor="@color/sky_deep"
                             android:textSize="12sp"
                             android:textStyle="bold" />
@@ -745,27 +755,33 @@
                             <com.google.android.material.button.MaterialButton
                                 android:id="@+id/btnRouteStartUseCurrent"
                                 style="@style/Widget.Material3.Button.TextButton"
-                                android:layout_width="wrap_content"
-                                android:layout_height="36dp"
-                                android:text="用当前点"
+                                android:layout_width="0dp"
+                                android:layout_weight="1"
+                                android:paddingHorizontal="4dp"
+                                android:layout_height="48dp"
+                                android:text="@string/use_current"
                                 android:textColor="@color/sky_deep"
                                 android:textSize="12sp" />
 
                             <com.google.android.material.button.MaterialButton
                                 android:id="@+id/btnRouteStartPickMap"
                                 style="@style/Widget.Material3.Button.TextButton"
-                                android:layout_width="wrap_content"
-                                android:layout_height="36dp"
-                                android:text="地图选"
+                                android:layout_width="0dp"
+                                android:layout_weight="1"
+                                android:paddingHorizontal="4dp"
+                                android:layout_height="48dp"
+                                android:text="@string/choose_map"
                                 android:textColor="@color/sky_deep"
                                 android:textSize="12sp" />
 
                             <com.google.android.material.button.MaterialButton
                                 android:id="@+id/btnRouteStartFromFav"
                                 style="@style/Widget.Material3.Button.TextButton"
-                                android:layout_width="wrap_content"
-                                android:layout_height="36dp"
-                                android:text="从收藏选"
+                                android:layout_width="0dp"
+                                android:layout_weight="1"
+                                android:paddingHorizontal="4dp"
+                                android:layout_height="48dp"
+                                android:text="@string/choose_saved"
                                 android:textColor="@color/sky_deep"
                                 android:textSize="12sp" />
                         </LinearLayout>
@@ -775,10 +791,10 @@
                             android:id="@+id/btnSwapEndpoints"
                             style="@style/Widget.Material3.Button.OutlinedButton"
                             android:layout_width="wrap_content"
-                            android:layout_height="36dp"
+                            android:layout_height="48dp"
                             android:layout_gravity="center_horizontal"
                             android:layout_marginVertical="6dp"
-                            android:text="⇅ 交换起终点"
+                            android:text="@string/swap_route"
                             android:textColor="@color/sky_dark"
                             android:textSize="12sp"
                             app:strokeColor="@color/sky_border" />
@@ -787,7 +803,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="🏁 终点"
+                            android:text="@string/route_end"
                             android:textColor="@color/status_warn_fg"
                             android:textSize="12sp"
                             android:textStyle="bold" />
@@ -842,27 +858,33 @@
                             <com.google.android.material.button.MaterialButton
                                 android:id="@+id/btnRouteEndUseCurrent"
                                 style="@style/Widget.Material3.Button.TextButton"
-                                android:layout_width="wrap_content"
-                                android:layout_height="36dp"
-                                android:text="用当前点"
+                                android:layout_width="0dp"
+                                android:layout_weight="1"
+                                android:paddingHorizontal="4dp"
+                                android:layout_height="48dp"
+                                android:text="@string/use_current"
                                 android:textColor="@color/sky_deep"
                                 android:textSize="12sp" />
 
                             <com.google.android.material.button.MaterialButton
                                 android:id="@+id/btnRouteEndPickMap"
                                 style="@style/Widget.Material3.Button.TextButton"
-                                android:layout_width="wrap_content"
-                                android:layout_height="36dp"
-                                android:text="地图选"
+                                android:layout_width="0dp"
+                                android:layout_weight="1"
+                                android:paddingHorizontal="4dp"
+                                android:layout_height="48dp"
+                                android:text="@string/choose_map"
                                 android:textColor="@color/sky_deep"
                                 android:textSize="12sp" />
 
                             <com.google.android.material.button.MaterialButton
                                 android:id="@+id/btnRouteEndFromFav"
                                 style="@style/Widget.Material3.Button.TextButton"
-                                android:layout_width="wrap_content"
-                                android:layout_height="36dp"
-                                android:text="从收藏选"
+                                android:layout_width="0dp"
+                                android:layout_weight="1"
+                                android:paddingHorizontal="4dp"
+                                android:layout_height="48dp"
+                                android:text="@string/choose_saved"
                                 android:textColor="@color/sky_deep"
                                 android:textSize="12sp" />
                         </LinearLayout>
@@ -889,7 +911,7 @@
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:text="移动速度"
+                                android:text="@string/speed_title"
                                 android:textColor="@color/text_bright"
                                 android:textSize="15sp"
                                 android:textStyle="bold" />
@@ -935,7 +957,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_marginEnd="3dp"
                                 android:layout_weight="1"
-                                android:text="步行"
+                                android:text="@string/speed_walk"
                                 android:textAlignment="center"
                                 android:textColor="@color/sky_dark"
                                 android:textSize="12sp"
@@ -952,7 +974,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_marginHorizontal="3dp"
                                 android:layout_weight="1"
-                                android:text="慢跑"
+                                android:text="@string/speed_run"
                                 android:textAlignment="center"
                                 android:textColor="@color/sky_dark"
                                 android:textSize="12sp"
@@ -969,7 +991,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_marginHorizontal="3dp"
                                 android:layout_weight="1"
-                                android:text="骑行"
+                                android:text="@string/speed_cycle"
                                 android:textAlignment="center"
                                 android:textColor="@color/sky_dark"
                                 android:textSize="12sp"
@@ -986,7 +1008,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_marginStart="3dp"
                                 android:layout_weight="1"
-                                android:text="驾车"
+                                android:text="@string/speed_drive"
                                 android:textAlignment="center"
                                 android:textColor="@color/sky_dark"
                                 android:textSize="12sp"
@@ -1011,6 +1033,7 @@
                             android:id="@+id/toggleRouteMode"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
+                            android:minHeight="48dp"
                             android:layout_marginTop="6dp"
                             app:checkedButton="@id/btnModePingPong"
                             app:selectionRequired="true"
@@ -1021,6 +1044,7 @@
                                 style="@style/Widget.Material3.Button.OutlinedButton"
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
+                                android:minHeight="48dp"
                                 android:layout_weight="1"
                                 android:text="@string/route_loop_ping_pong"
                                 android:textColor="@color/sky_dark"
@@ -1032,6 +1056,7 @@
                                 style="@style/Widget.Material3.Button.OutlinedButton"
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
+                                android:minHeight="48dp"
                                 android:layout_weight="1"
                                 android:text="@string/route_loop_once"
                                 android:textColor="@color/sky_dark"
@@ -1043,6 +1068,7 @@
                                 style="@style/Widget.Material3.Button.OutlinedButton"
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
+                                android:minHeight="48dp"
                                 android:layout_weight="1"
                                 android:text="@string/route_loop_loop"
                                 android:textColor="@color/sky_dark"
@@ -1098,7 +1124,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="生效范围"
+                            android:text="@string/scope_title"
                             android:textColor="@color/text_bright"
                             android:textSize="15sp"
                             android:textStyle="bold" />
@@ -1136,7 +1162,7 @@
                                 <androidx.appcompat.widget.AppCompatButton
                                     android:id="@+id/btnSelectApps"
                                     android:layout_width="wrap_content"
-                                    android:layout_height="38dp"
+                                    android:layout_height="48dp"
                                     android:layout_marginTop="10dp"
                                     android:background="@drawable/bg_btn_primary_gradient"
                                     android:paddingHorizontal="18dp"
@@ -1172,7 +1198,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
-                            android:text="▸ 手动输入包名"
+                            android:text="@string/manual_show"
                             android:textColor="@color/sky_deep"
                             android:textSize="12sp"
                             android:textStyle="bold" />
@@ -1228,7 +1254,7 @@
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="阻止目标应用通过周边 Wi-Fi 扫描结果推算真实位置"
+                            android:text="@string/wifi_help"
                             android:textColor="@color/text_muted"
                             android:textSize="11sp" />
 
@@ -1245,7 +1271,7 @@
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="阻止目标应用通过基站信息推算真实位置（需勾选电话服务）"
+                            android:text="@string/cell_help"
                             android:textColor="@color/text_muted"
                             android:textSize="11sp" />
 
@@ -1262,7 +1288,7 @@
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="默认关闭；仅用于开发测试中还原硬件 GNSS 上报对象属性"
+                            android:text="@string/flags_help"
                             android:textColor="@color/text_muted"
                             android:textSize="11sp" />
                     </LinearLayout>
@@ -1281,7 +1307,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="定位微调"
+                            android:text="@string/tuning"
                             android:textColor="@color/text_bright"
                             android:textSize="15sp"
                             android:textStyle="bold" />
@@ -1290,7 +1316,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
-                            android:text="模拟真实 GPS 误差，一般保持默认即可"
+                            android:text="@string/tuning_help"
                             android:textColor="@color/text_muted"
                             android:textSize="11sp" />
 
@@ -1371,7 +1397,7 @@
             <androidx.appcompat.widget.AppCompatButton
                 android:id="@+id/btnSaveConfig"
                 android:layout_width="match_parent"
-                android:layout_height="46dp"
+                android:layout_height="48dp"
                 android:background="@drawable/bg_btn_primary_gradient"
                 android:elevation="2dp"
                 android:stateListAnimator="@null"
@@ -1413,7 +1439,9 @@
         <TextView
             android:id="@+id/tvCompanionBubble"
             android:layout_width="wrap_content"
+            android:gravity="center_vertical"
             android:layout_height="wrap_content"
+            android:minHeight="48dp"
             android:layout_marginBottom="6dp"
             android:background="@drawable/bg_companion_bubble"
             android:clickable="true"
@@ -1422,7 +1450,7 @@
             android:maxWidth="240dp"
             android:paddingHorizontal="12dp"
             android:paddingVertical="7dp"
-            android:text="位置服务已就绪"
+            android:text="@string/tip_ready"
             android:textColor="@color/text_bright"
             android:textSize="12sp"
             android:textStyle="bold"

@@ -8,6 +8,11 @@ const html = fs.readFileSync(htmlPath, 'utf8');
 const scriptMatch = html.match(/<script>([\s\S]*?)<\/script>/);
 assert.ok(scriptMatch, 'Inline script tag must exist in map_picker.html');
 
+const fills = [];
+const darkScheme = {
+  matches: false,
+  addEventListener(type, fn) { if (type === 'change') this.toggle = fn; }
+};
 const notified = [];
 const imgSrcs = [];
 const listeners = {};
@@ -20,7 +25,7 @@ function makeEl(id = '') {
     classList: { add() {}, remove() {} },
     getContext() {
       return {
-        setTransform() {}, fillRect() {}, strokeRect() {}, beginPath() {},
+        setTransform() {}, fillRect() { fills.push(this.fillStyle); }, strokeRect() {}, beginPath() {},
         moveTo() {}, lineTo() {}, stroke() {}, save() {}, restore() {},
         setLineDash() {}, arc() {}, fill() {}, fillText() {}, drawImage() {}
       };
@@ -30,6 +35,7 @@ function makeEl(id = '') {
       listeners[type] = listeners[type] || [];
       listeners[type].push(fn);
     },
+    setAttribute(name, value) { this[name] = value; },
     setPointerCapture() {}
   };
 }
@@ -65,9 +71,13 @@ const sandbox = {
   innerHeight: 915,
   Image: FakeImage,
   document: {
+    documentElement: {},
+    querySelector: () => makeEl(),
+    querySelectorAll: () => [],
     getElementById: (id) => elements[id] || makeEl(id)
   },
   window: {
+    matchMedia: query => query === '(prefers-color-scheme: dark)' ? darkScheme : null,
     innerWidth: 412,
     innerHeight: 915,
     devicePixelRatio: 2,
@@ -83,6 +93,23 @@ sandbox.window.window = sandbox.window;
 vm.createContext(sandbox);
 vm.runInContext(scriptMatch[1], sandbox);
 
+// Theme and language must not trigger coordinate callbacks or change the tile source.
+assert.match(html, /@media \(prefers-color-scheme: dark\)[\s\S]*\.attribution-badge/);
+assert.match(html, /@media \(prefers-reduced-motion: reduce\)/);
+assert.ok(fills.includes('#f0fdfa'));
+const initialRequests = imgSrcs.length;
+darkScheme.matches = true;
+darkScheme.toggle();
+assert.equal(fills.at(-1), '#12282f');
+darkScheme.matches = false;
+darkScheme.toggle();
+assert.equal(fills.at(-1), '#f0fdfa');
+sandbox.window.useEnglish();
+assert.equal(sandbox.document.documentElement.lang, 'en');
+assert.match(elements.mapCanvas['aria-label'], /arrow keys/);
+assert.equal(elements.attributionBadge.textContent, '© OpenStreetMap contributors (ODbL)');
+assert.equal(imgSrcs.length, initialRequests);
+
 // 1. Must NOT auto-call AndroidBridge.onCenterChanged on initial load (native drives initial center).
 assert.equal(notified.length, 0, 'Initial load should not emit hardcoded Shanghai center');
 
@@ -95,6 +122,7 @@ imgSrcs.length = 0;
 sandbox.window.setCustomTileTemplate('https://{s}.tiles.example.com/{z}/{x}/{y}.png', 'GCJ02');
 sandbox.window.setTileLayer('custom');
 const gcjAfterSwitch = notified.at(-1);
+assert.equal(elements.attributionBadge.textContent, 'Custom tile source');
 assert.equal(gcjAfterSwitch.crs, 'GCJ02');
 assert.ok(Math.abs(gcjAfterSwitch.lat - initWgs.lat) > 1e-4, 'Switching WGS84 -> GCJ02 should convert center');
 

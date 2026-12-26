@@ -18,6 +18,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.core.os.LocaleListCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import io.github.luo5.mistcompass.BuildConfig
@@ -32,7 +33,6 @@ class AboutActivity : AppCompatActivity() {
     private lateinit var binding: ActivityAboutBinding
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO)
         super.onCreate(savedInstanceState)
         binding = ActivityAboutBinding.inflate(layoutInflater)
         setContentView(binding.root)
@@ -45,36 +45,54 @@ class AboutActivity : AppCompatActivity() {
             insets
         }
 
+        val locales = AppCompatDelegate.getApplicationLocales()
+        val language = if (locales.isEmpty) null else locales[0]?.language
+        binding.languageOptions.check(
+            when (language) {
+                "zh" -> R.id.languageZh
+                "en" -> R.id.languageEn
+                else -> R.id.languageSystem
+            }
+        )
+        binding.languageOptions.setOnCheckedChangeListener { _, checked ->
+            val tags = when (checked) {
+                R.id.languageZh -> "zh-CN"
+                R.id.languageEn -> "en"
+                else -> ""
+            }
+            AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(tags))
+        }
+
         binding.btnAboutBack.setOnClickListener { finish() }
-        binding.tvAboutVersion.text = "版本 v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
+        binding.tvAboutVersion.text = getString(R.string.about_version, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE)
         binding.tvAboutRepo.paintFlags = binding.tvAboutRepo.paintFlags or Paint.UNDERLINE_TEXT_FLAG
         binding.tvAboutRepo.setOnClickListener {
             openOrCopyRepoUrl()
         }
 
-        binding.btnViewRestrictedList.text = "查看内置敏感应用排除清单（${RestrictedPackages.ALL.size} 项）"
+        binding.btnViewRestrictedList.text = getString(R.string.view_exclusions, RestrictedPackages.ALL.size)
         binding.btnViewRestrictedList.setOnClickListener {
             showTextDialog(
                 this,
-                "内置敏感应用排除清单（${RestrictedPackages.ALL.size} 项）",
-                RestrictedPackages.formatReadableList()
+                getString(R.string.exclusions_title, RestrictedPackages.ALL.size),
+                RestrictedPackages.formatReadableList { getString(it) }
             )
         }
 
         binding.btnViewDisclaimer.setOnClickListener {
-            showAssetDocDialog(this, "免责声明", "legal/DISCLAIMER.md")
+            showAssetDocDialog(this, getString(R.string.disclaimer), "legal/DISCLAIMER.md")
         }
         binding.btnViewTerms.setOnClickListener {
-            showAssetDocDialog(this, "用户协议", "legal/TERMS_OF_USE.md")
+            showAssetDocDialog(this, getString(R.string.terms), "legal/TERMS_OF_USE.md")
         }
         binding.btnViewPrivacy.setOnClickListener {
-            showAssetDocDialog(this, "隐私政策", "legal/PRIVACY.md")
+            showAssetDocDialog(this, getString(R.string.privacy), "legal/PRIVACY.md")
         }
         binding.btnViewNotices.setOnClickListener {
-            showAssetDocDialog(this, "第三方开源与素材声明", "legal/THIRD_PARTY_NOTICES.md")
+            showAssetDocDialog(this, getString(R.string.notices), "legal/THIRD_PARTY_NOTICES.md")
         }
         binding.btnViewLicense.setOnClickListener {
-            showAssetDocDialog(this, "GNU GPL v3.0 许可证", "legal/LICENSE.txt")
+            showAssetDocDialog(this, getString(R.string.license), "legal/LICENSE.txt")
         }
     }
 
@@ -85,7 +103,7 @@ class AboutActivity : AppCompatActivity() {
         } catch (_: Throwable) {
             val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             cm.setPrimaryClip(ClipData.newPlainText("repo_url", REPO_URL))
-            Snackbar.make(binding.root, "已复制仓库地址：$REPO_URL", Snackbar.LENGTH_SHORT).show()
+            Snackbar.make(binding.root, getString(R.string.repo_copied, REPO_URL), Snackbar.LENGTH_SHORT).show()
         }
     }
 
@@ -96,7 +114,7 @@ class AboutActivity : AppCompatActivity() {
             val content = try {
                 context.assets.open(assetPath).bufferedReader(Charsets.UTF_8).use { it.readText() }
             } catch (_: Throwable) {
-                "无法加载文档（$assetPath），请前往官方仓库查阅。"
+                context.getString(R.string.doc_failed, assetPath)
             }
             showTextDialog(context, title, content)
         }

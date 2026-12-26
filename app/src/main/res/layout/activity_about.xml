@@ -39,7 +39,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="6dp"
                 android:layout_weight="1"
-                android:text="关于与开源许可"
+                android:text="@string/cd_about_button"
                 android:textColor="@color/text_bright"
                 android:textSize="18sp"
                 android:textStyle="bold" />
@@ -97,23 +97,73 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
                         android:gravity="center"
-                        android:text="Copyright (C) 2026 luo-5\n开源许可证：GNU GPL-3.0-only"
+                        android:text="@string/about_license"
                         android:textColor="@color/text_secondary"
                         android:textSize="12sp" />
 
                     <TextView
                         android:id="@+id/tvAboutRepo"
                         android:layout_width="wrap_content"
+                        android:gravity="center_vertical"
                         android:layout_height="wrap_content"
+                        android:minHeight="48dp"
                         android:layout_marginTop="6dp"
                         android:background="?attr/selectableItemBackground"
                         android:clickable="true"
                         android:focusable="true"
                         android:paddingHorizontal="8dp"
                         android:paddingVertical="4dp"
-                        android:text="仓库地址：https://github.com/luo-5/MistCompass"
+                        android:text="@string/about_repository"
                         android:textColor="@color/sky_deep"
                         android:textSize="12sp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="12dp"
+                    android:background="@drawable/bg_glass_card"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/language"
+                        android:textColor="@color/text_bright"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+
+                    <RadioGroup
+                        android:id="@+id/languageOptions"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:saveEnabled="false">
+
+                        <RadioButton
+                            android:id="@+id/languageSystem"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:saveEnabled="false"
+                            android:text="@string/language_system" />
+
+                        <RadioButton
+                            android:id="@+id/languageZh"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:saveEnabled="false"
+                            android:text="@string/language_zh" />
+
+                        <RadioButton
+                            android:id="@+id/languageEn"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:saveEnabled="false"
+                            android:text="@string/language_en" />
+                    </RadioGroup>
                 </LinearLayout>
 
                 <!-- 法律条款与声明卡片 -->
@@ -129,7 +179,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="法律条款与开源声明"
+                        android:text="@string/about_legal"
                         android:textColor="@color/text_bright"
                         android:textSize="15sp"
                         android:textStyle="bold" />
@@ -139,7 +189,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
                         android:layout_marginBottom="10dp"
-                        android:text="以下条款全文均内置于安装包，可离线随时查阅"
+                        android:text="@string/about_offline"
                         android:textColor="@color/text_muted"
                         android:textSize="12sp" />
 
@@ -148,7 +198,8 @@
                         style="@style/Widget.Material3.Button.OutlinedButton"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="查看内置敏感应用排除清单（20 项）"
+                        android:minHeight="48dp"
+                        android:text="@string/view_exclusions_default"
                         android:textColor="@color/sky_dark"
                         app:strokeColor="@color/sky_border" />
 
@@ -157,8 +208,9 @@
                         style="@style/Widget.Material3.Button.OutlinedButton"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:minHeight="48dp"
                         android:layout_marginTop="6dp"
-                        android:text="查看完整免责声明（Disclaimer）"
+                        android:text="@string/view_disclaimer"
                         android:textColor="@color/sky_dark"
                         app:strokeColor="@color/sky_border" />
 
@@ -167,8 +219,9 @@
                         style="@style/Widget.Material3.Button.OutlinedButton"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:minHeight="48dp"
                         android:layout_marginTop="6dp"
-                        android:text="查看完整用户协议（Terms of Use）"
+                        android:text="@string/view_terms"
                         android:textColor="@color/sky_dark"
                         app:strokeColor="@color/sky_border" />
 
@@ -177,8 +230,9 @@
                         style="@style/Widget.Material3.Button.OutlinedButton"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:minHeight="48dp"
                         android:layout_marginTop="6dp"
-                        android:text="查看隐私政策（Privacy Policy）"
+                        android:text="@string/view_privacy"
                         android:textColor="@color/sky_dark"
                         app:strokeColor="@color/sky_border" />
 
@@ -187,8 +241,9 @@
                         style="@style/Widget.Material3.Button.OutlinedButton"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:minHeight="48dp"
                         android:layout_marginTop="6dp"
-                        android:text="查看第三方开源与素材声明"
+                        android:text="@string/view_notices"
                         android:textColor="@color/sky_dark"
                         app:strokeColor="@color/sky_border" />
 
@@ -197,8 +252,9 @@
                         style="@style/Widget.Material3.Button.OutlinedButton"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:minHeight="48dp"
                         android:layout_marginTop="6dp"
-                        android:text="查看 GPL-3.0-only 开源许可证原文"
+                        android:text="@string/view_license"
                         android:textColor="@color/sky_dark"
                         app:strokeColor="@color/sky_border" />
                 </LinearLayout>

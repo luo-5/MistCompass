@@ -22,7 +22,6 @@ import android.widget.RadioButton
 import android.widget.RadioGroup
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
-import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import io.github.luo5.mistcompass.BuildConfig
@@ -69,7 +68,6 @@ class MapPickerActivity : AppCompatActivity() {
     private var restoredZoom: Int? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO)
         super.onCreate(savedInstanceState)
         binding = ActivityMapPickerBinding.inflate(layoutInflater)
         setContentView(binding.root)
@@ -196,6 +194,9 @@ class MapPickerActivity : AppCompatActivity() {
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
                 pageReady = true
+                if (getString(R.string.map_language) == "en") {
+                    binding.webViewMap.evaluateJavascript("window.useEnglish();", null)
+                }
                 val prefs = getSharedPreferences(MAP_PREFS_NAME, Context.MODE_PRIVATE)
                 val savedCustomUrl = prefs.getString(KEY_CUSTOM_TILE_URL, "").orEmpty()
                 val savedCustomCrs = parseCoordSystem(prefs.getString(KEY_CUSTOM_TILE_CRS, CoordSystem.WGS84.name)).name
@@ -275,7 +276,7 @@ class MapPickerActivity : AppCompatActivity() {
                 if (requestedCoordSystem == CoordSystem.WGS84) snap.wgsLng else snap.gcjLng
             )
             cm.setPrimaryClip(ClipData.newPlainText("coords", text))
-            Snackbar.make(binding.root, "已复制当前坐标到剪贴板", Snackbar.LENGTH_SHORT).show()
+            Snackbar.make(binding.root, getString(R.string.map_copied), Snackbar.LENGTH_SHORT).show()
         }
 
         binding.btnConfirmMapPick.setOnClickListener {
@@ -304,7 +305,7 @@ class MapPickerActivity : AppCompatActivity() {
             setPadding(48, 28, 48, 12)
         }
         val hintLabel = TextView(this).apply {
-            text = "请输入合法授权的 HTTPS 瓦片模板 URL，须包含 {z}、{x}、{y}（可选 {s}）："
+            text = getString(R.string.map_custom_help)
             textSize = 12f
         }
         val input = EditText(this).apply {
@@ -333,28 +334,28 @@ class MapPickerActivity : AppCompatActivity() {
         container.addView(crsGroup)
 
         val dialog = MaterialAlertDialogBuilder(this)
-            .setTitle("自定义瓦片 URL 模板")
+            .setTitle(getString(R.string.map_custom_title))
             .setView(container)
             .setCancelable(false)
-            .setNeutralButton("清除") { _, _ ->
+            .setNeutralButton(getString(R.string.clear)) { _, _ ->
                 prefs.edit().remove(KEY_CUSTOM_TILE_URL).remove(KEY_CUSTOM_TILE_CRS).apply()
                 currentTileLayer = "osm"
                 syncTileToggleUi()
                 if (pageReady) {
                     binding.webViewMap.evaluateJavascript("window.setCustomTileTemplate('', 'WGS84');", null)
                 }
-                Snackbar.make(binding.root, "已清除自定义瓦片源，切回 OSM", Snackbar.LENGTH_SHORT).show()
+                Snackbar.make(binding.root, getString(R.string.map_cleared), Snackbar.LENGTH_SHORT).show()
             }
             .setNegativeButton(R.string.btn_cancel) { _, _ ->
                 syncTileToggleUi()
             }
-            .setPositiveButton("保存并应用", null)
+            .setPositiveButton(getString(R.string.save_apply), null)
             .create()
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val url = input.text?.toString()?.trim().orEmpty()
                 if (!MapTileValidator.isValidCustomTemplate(url)) {
-                    input.error = "URL 须为外部安全 https:// 模板并包含 {z} {x} {y}"
+                    input.error = getString(R.string.map_invalid)
                     return@setOnClickListener
                 }
                 val crs = if (crsGroup.checkedRadioButtonId == rbGcj.id) CoordSystem.GCJ02.name else CoordSystem.WGS84.name
@@ -438,7 +439,7 @@ class MapPickerActivity : AppCompatActivity() {
         val snap = trackedCoords
         binding.tvMapGcj02.text = String.format(
             Locale.US,
-            "火星: %.6f, %.6f",
+            getString(R.string.map_gcj),
             snap.gcjLat,
             snap.gcjLng
         )

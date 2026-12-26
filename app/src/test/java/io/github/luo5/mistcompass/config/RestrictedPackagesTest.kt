@@ -46,15 +46,48 @@ class RestrictedPackagesTest {
         assertEquals(RestrictedPackages.ALL.size, entries.size)
         assertEquals(RestrictedPackages.ALL, entries.map { it.packageName }.toSet())
         for (entry in entries) {
-            assertTrue(entry.category.isNotBlank())
-            assertTrue(entry.displayName.isNotBlank())
+            assertTrue(entry.category != 0)
+            assertTrue(entry.displayName != 0)
             assertTrue(entry.packageName.isNotBlank())
         }
 
-        val readable = RestrictedPackages.formatReadableList()
-        assertTrue(readable.contains("20 个敏感应用包名"))
-        for (pkg in RestrictedPackages.ALL) {
-            assertTrue("Missing package $pkg in readable list", readable.contains(pkg))
+        for (folder in listOf("values", "values-en")) {
+            val labels = loadStrings(folder)
+            val readable = RestrictedPackages.formatReadableList { id -> labels.getValue(id) }
+            assertTrue(readable.contains(if (folder == "values") "20 个敏感应用包名" else "20 apps"))
+            for (entry in entries) {
+                assertTrue(readable.contains(labels.getValue(entry.category)))
+                assertTrue(readable.contains(labels.getValue(entry.displayName)))
+                assertTrue(readable.contains(entry.packageName))
+            }
+        }
+    }
+
+    @Test
+    fun translationsPreserveKeysArgumentsAndConsentPhrase() {
+        val zh = loadStrings("values")
+        val en = loadStrings("values-en")
+        assertEquals(zh.keys, en.keys)
+        val args = Regex("""%[0-9]+[$][.0-9]*[sdf]""")
+        for ((key, original) in zh) {
+            val translated = en.getValue(key)
+            assertTrue(translated.isNotBlank())
+            assertEquals(args.findAll(original).map { it.value }.sorted().toList(),
+                args.findAll(translated).map { it.value }.sorted().toList())
+        }
+        val phrase = io.github.luo5.mistcompass.R.string.consent_phrase
+        assertEquals("我同意", zh.getValue(phrase))
+        assertEquals(zh.getValue(phrase), en.getValue(phrase))
+    }
+
+    private fun loadStrings(folder: String): Map<Int, String> {
+        val xml = java.io.File("src/main/res/$folder/strings.xml")
+        val doc = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(xml)
+        val nodes = doc.getElementsByTagName("string")
+        return (0 until nodes.length).associate {
+            val node = nodes.item(it)
+            val key = node.attributes.getNamedItem("name").nodeValue
+            io.github.luo5.mistcompass.R.string::class.java.getField(key).getInt(null) to node.textContent
         }
     }
 }

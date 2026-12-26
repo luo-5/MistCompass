@@ -237,7 +237,7 @@ object AppPickerDialog {
             holder.binding.tvAppName.text = item.appName
             val isRestricted = RestrictedPackages.isRestricted(item.packageName)
             holder.binding.tvPackageName.text = if (isRestricted) {
-                "${item.packageName} · 受合规限制不支持"
+                holder.itemView.context.getString(R.string.restricted_package, item.packageName)
             } else {
                 item.packageName
             }
@@ -272,16 +272,16 @@ object AppPickerDialog {
             val checked = !isRestricted && isSelected(item.packageName)
             holder.binding.cbSelected.isChecked = checked
             holder.itemView.contentDescription = when {
-                isRestricted -> "${item.appName}，受合规限制不可选择"
-                checked -> "${item.appName}，已选中"
-                else -> "${item.appName}，未选中"
+                isRestricted -> holder.itemView.context.getString(R.string.restricted_label, item.appName)
+                checked -> holder.itemView.context.getString(R.string.selected_label, item.appName)
+                else -> holder.itemView.context.getString(R.string.unselected_label, item.appName)
             }
 
             holder.itemView.setOnClickListener {
                 if (isRestricted) {
                     Toast.makeText(
                         holder.itemView.context,
-                        "该应用受合规保护限制，不支持位置模拟",
+                        holder.itemView.context.getString(R.string.restricted_notice),
                         Toast.LENGTH_SHORT
                     ).show()
                     return@setOnClickListener
@@ -290,9 +290,9 @@ object AppPickerDialog {
                 val nowChecked = isSelected(item.packageName)
                 holder.binding.cbSelected.isChecked = nowChecked
                 holder.itemView.contentDescription = if (nowChecked) {
-                    "${item.appName}，已选中"
+                    holder.itemView.context.getString(R.string.selected_label, item.appName)
                 } else {
-                    "${item.appName}，未选中"
+                    holder.itemView.context.getString(R.string.unselected_label, item.appName)
                 }
             }
         }

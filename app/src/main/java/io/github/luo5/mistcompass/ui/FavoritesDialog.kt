@@ -129,7 +129,7 @@ object FavoritesDialog {
         }
         val dialog = MaterialAlertDialogBuilder(activity)
             .setTitle(R.string.title_add_favorite)
-            .setMessage(String.format(Locale.ROOT, "当前坐标 (%s): %.6f, %.6f", crs.name, lat, lng))
+            .setMessage(String.format(Locale.ROOT, activity.getString(R.string.favorite_coordinates), crs.name, lat, lng))
             .setView(input)
             .setPositiveButton(R.string.btn_confirm, null)
             .setNegativeButton(R.string.btn_cancel, null)
