@@ -291,4 +291,16 @@
     <string name="diag_global">已纳入增强模式全局范围。</string>
     <string name="diag_selected">应用或同一 UID 的应用已纳入增强模式按应用范围。</string>
     <string name="diag_outside">未在目标范围，放行真实位置。</string>
+
+    <string name="stop_title">自动停止模拟</string>
+    <string name="stop_off">关闭定时</string>
+    <string name="stop_15">15 分钟</string>
+    <string name="stop_30">30 分钟</string>
+    <string name="stop_60">1 小时</string>
+    <string name="stop_custom">自定义分钟数</string>
+    <string name="stop_custom_hint">请输入 1 至 1440 的整数（分钟）</string>
+    <string name="stop_after_route">单次轨迹完成后停止模拟</string>
+    <string name="auto_restored">已自动恢复真实位置</string>
+    <string name="recent_title">最近足迹 · WGS-84（点击切换至定点并保存当前设置）</string>
+    <string name="clear_recents">清空足迹</string>
 </resources>

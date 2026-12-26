@@ -50,6 +50,10 @@ object ConfigManager {
     private const val KEY_BLOCK_WIFI_SCAN = "block_wifi_scan"
     private const val KEY_BLOCK_CELL_INFO = "block_cell_info"
     private const val KEY_STRIP_MOCK_FLAGS = "strip_mock_flags"
+    private const val KEY_STOP_MINUTES = "stop_minutes"
+    private const val KEY_STOP_AT_WALL = "stop_at_wall"
+    private const val KEY_STOP_AT_ELAPSED = "stop_at_elapsed"
+    private const val KEY_STOP_AFTER_ROUTE = "stop_after_route"
     private const val KEY_ROUTE_ENABLED = "route_enabled"
     private const val KEY_ROUTE_START_INPUT_LAT = "route_start_input_lat"
     private const val KEY_ROUTE_START_INPUT_LNG = "route_start_input_lng"
@@ -97,6 +101,10 @@ object ConfigManager {
         val blockWifiScan: Boolean = true,
         val blockCellInfo: Boolean = true,
         val stripMockFlags: Boolean = false,
+        val stopMinutes: Long = 0L,
+        val stopAtWall: Long = 0L,
+        val stopAtElapsed: Long = 0L,
+        val stopAfterRoute: Boolean = false,
         val routeEnabled: Boolean = false,
         val routeStartInputLat: Double = DEFAULT_ROUTE_START_LAT,
         val routeStartInputLng: Double = DEFAULT_ROUTE_START_LNG,
@@ -188,6 +196,9 @@ object ConfigManager {
                 .toSet()
         )
         return config.copy(
+            stopMinutes = config.stopMinutes.coerceIn(0L, AutoStop.MAX_MINUTES),
+            stopAtElapsed = if (config.enabled && config.stopMinutes > 0) config.stopAtElapsed.coerceAtLeast(0) else 0,
+            stopAtWall = if (config.enabled && config.stopMinutes > 0) config.stopAtWall.coerceAtLeast(0) else 0,
             targetPackages = allowedPackages,
             inputLat = inputLat,
             inputLng = inputLng,
@@ -254,6 +265,7 @@ object ConfigManager {
             return privateCfg
         }
 
+        @Synchronized
         fun save(context: Context, rawConfig: MockConfig): Boolean {
             val privatePrefs = context.getSharedPreferences(PRIVATE_PREFS_NAME, Context.MODE_PRIVATE)
             val worldPrefs = getWorldReadablePrefs(context)
@@ -292,6 +304,15 @@ object ConfigManager {
                 )
             }
             return privateOk
+        }
+
+        @Synchronized
+        fun expire(context: Context, expected: MockConfig): Boolean {
+            val current = load(context)
+            if (current.configVersion != expected.configVersion ||
+                !AutoStop.expired(current, System.currentTimeMillis(), SystemClock.elapsedRealtime())
+            ) return false
+            return save(context, current.copy(enabled = false))
         }
 
         private fun redactedDisabledConfig(updatedAt: Long, version: Long): MockConfig {
@@ -338,6 +359,10 @@ object ConfigManager {
                 .putBoolean(KEY_BLOCK_WIFI_SCAN, normalized.blockWifiScan)
                 .putBoolean(KEY_BLOCK_CELL_INFO, normalized.blockCellInfo)
                 .putBoolean(KEY_STRIP_MOCK_FLAGS, normalized.stripMockFlags)
+                .putLong(KEY_STOP_MINUTES, normalized.stopMinutes)
+                .putLong(KEY_STOP_AT_WALL, normalized.stopAtWall)
+                .putLong(KEY_STOP_AT_ELAPSED, normalized.stopAtElapsed)
+                .putBoolean(KEY_STOP_AFTER_ROUTE, normalized.stopAfterRoute)
                 .putBoolean(KEY_ROUTE_ENABLED, normalized.routeEnabled)
                 .putString(KEY_ROUTE_START_INPUT_LAT, normalized.routeStartInputLat.toString())
                 .putString(KEY_ROUTE_START_INPUT_LNG, normalized.routeStartInputLng.toString())
@@ -388,7 +413,7 @@ object ConfigManager {
 
         fun getConfig(): MockConfig {
             val now = SystemClock.elapsedRealtime()
-            val prefs = ensurePrefs(now) ?: return cachedConfig
+            val prefs = ensurePrefs(now) ?: return effectiveConfig()
 
             if (now - lastCheckElapsedMs >= RELOAD_INTERVAL_MS) {
                 synchronized(this) {
@@ -406,7 +431,18 @@ object ConfigManager {
                     }
                 }
             }
-            return cachedConfig
+            return effectiveConfig()
+        }
+
+        // Check on every hook call, even between disk reloads. Latch expiry for this version.
+        private fun effectiveConfig(): MockConfig {
+            val current = cachedConfig
+            if (!AutoStop.expired(current, System.currentTimeMillis(), SystemClock.elapsedRealtime())) return current
+            val disabled = current.copy(enabled = false)
+            synchronized(this) {
+                if (cachedConfig === current) cachedConfig = disabled
+            }
+            return disabled
         }
 
         private fun ensurePrefs(now: Long): XSharedPreferences? {
@@ -589,6 +625,10 @@ object ConfigManager {
             blockWifiScan = safeGetBoolean(prefs, KEY_BLOCK_WIFI_SCAN, true),
             blockCellInfo = safeGetBoolean(prefs, KEY_BLOCK_CELL_INFO, true),
             stripMockFlags = safeGetBoolean(prefs, KEY_STRIP_MOCK_FLAGS, false),
+            stopMinutes = safeGetLong(prefs, KEY_STOP_MINUTES, 0L),
+            stopAtWall = safeGetLong(prefs, KEY_STOP_AT_WALL, 0L).coerceAtLeast(0L),
+            stopAtElapsed = safeGetLong(prefs, KEY_STOP_AT_ELAPSED, 0L).coerceAtLeast(0L),
+            stopAfterRoute = safeGetBoolean(prefs, KEY_STOP_AFTER_ROUTE, false),
             routeEnabled = routeEnabled,
             routeStartInputLat = routeStartInputLat,
             routeStartInputLng = routeStartInputLng,

@@ -419,6 +419,79 @@
                         </LinearLayout>
                     </LinearLayout>
 
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="12dp"
+                        android:background="@drawable/bg_glass_card"
+                        android:orientation="vertical"
+                        android:padding="16dp">
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/stop_title"
+                            android:textColor="@color/text_bright"
+                            android:textStyle="bold" />
+
+                        <RadioGroup
+                            android:id="@+id/stopOptions"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content">
+
+                            <RadioButton
+                                android:id="@+id/stopOff"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:minHeight="48dp"
+                                android:text="@string/stop_off" />
+
+                            <RadioButton
+                                android:id="@+id/stop15"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:minHeight="48dp"
+                                android:text="@string/stop_15" />
+
+                            <RadioButton
+                                android:id="@+id/stop30"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:minHeight="48dp"
+                                android:text="@string/stop_30" />
+
+                            <RadioButton
+                                android:id="@+id/stop60"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:minHeight="48dp"
+                                android:text="@string/stop_60" />
+
+                            <RadioButton
+                                android:id="@+id/stopCustom"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:minHeight="48dp"
+                                android:text="@string/stop_custom" />
+                        </RadioGroup>
+
+                        <EditText
+                            android:id="@+id/stopCustomMinutes"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:hint="@string/stop_custom_hint"
+                            android:inputType="number"
+                            android:minHeight="48dp"
+                            android:visibility="gone" />
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/stopAfterRoute"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/stop_after_route" />
+                    </LinearLayout>
+
                     <!-- 常用地点收藏夹卡片 -->
                     <LinearLayout
                         android:id="@+id/cardFavorites"
@@ -485,6 +558,35 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="10dp"
                             app:singleLine="false" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="12dp"
+                        android:background="@drawable/bg_glass_card"
+                        android:orientation="vertical"
+                        android:padding="16dp">
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/recent_title"
+                            android:textColor="@color/text_bright"
+                            android:textStyle="bold" />
+
+                        <com.google.android.material.chip.ChipGroup
+                            android:id="@+id/recents"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/clearRecents"
+                            style="@style/Widget.Material3.Button.TextButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/clear_recents" />
                     </LinearLayout>
 
                     <!-- WGS-84 实际注入预览框 -->
