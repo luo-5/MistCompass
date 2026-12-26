@@ -415,13 +415,17 @@
   let viewWidth = 0;
   let viewHeight = 0;
   let dpr = 1;
-  let rafPending = false;
+  let frame = null;
+  let active = true;
+  let hasCenter = false;
+  let centerDirty = false;
+  let lastCenter = null;
 
   // Trajectory counterpart endpoint preview
   let counterpart = null; // { lat, lng, crs: 'GCJ02'|'WGS84', isStart: boolean }
 
   const tileCache = new Map();
-  const MAX_CACHE = 260;
+  const MAX_CACHE = 128;
 
   function currentTileCrs() {
     if (tileLayer === 'custom') {
@@ -452,6 +456,13 @@
     return `https://tile.openstreetmap.org/${z}/${x}/${y}.png`;
   }
 
+  function releaseTile(key, entry) {
+    tileCache.delete(key);
+    if (entry.timer !== null) clearTimeout(entry.timer);
+    entry.img.onload = entry.img.onerror = null;
+    entry.img.removeAttribute('src');
+  }
+
   function getTile(mode, z, x, y) {
     const key = `${mode}/${z}/${x}/${y}`;
     const cached = tileCache.get(key);
@@ -460,46 +471,54 @@
       tileCache.set(key, cached);
       return cached;
     }
-    const entry = { img: new Image(), loaded: false, error: false, retries: 0 };
+    if (tileCache.size >= MAX_CACHE) {
+      const oldestKey = tileCache.keys().next().value;
+      releaseTile(oldestKey, tileCache.get(oldestKey));
+    }
+    const url = getTileUrl(mode, z, x, y);
+    const entry = { img: new Image(), loaded: false, error: false, retries: 0, timer: null };
+    tileCache.set(key, entry);
+    function pending() {
+      return active && tileCache.get(key) === entry && !entry.loaded && !entry.error;
+    }
     entry.img.onload = () => {
+      if (!pending()) return;
+      if (entry.timer !== null) clearTimeout(entry.timer);
+      entry.timer = null;
       entry.loaded = true;
-      entry.error = false;
+      entry.img.onload = entry.img.onerror = null;
       scheduleRender();
     };
     entry.img.onerror = () => {
-      if (entry.retries < 1) {
-        entry.retries += 1;
-        setTimeout(() => {
-          if (tileCache.get(key) === entry && !entry.loaded) {
-            const baseUrl = getTileUrl(mode, z, x, y);
-            const sep = baseUrl.includes('?') ? '&' : '?';
-            entry.img.src = `${baseUrl}${sep}_r=${entry.retries}`;
-          }
+      if (!pending() || entry.timer !== null) return;
+      if (entry.retries === 0) {
+        entry.retries++;
+        entry.timer = setTimeout(() => {
+          entry.timer = null;
+          if (pending()) entry.img.src = url + (url.includes('?') ? '&' : '?') + '_r=1';
         }, 1200);
       } else {
         entry.error = true;
+        entry.img.onload = entry.img.onerror = null;
         scheduleRender();
       }
     };
-    entry.img.src = getTileUrl(mode, z, x, y);
-
-    if (tileCache.size >= MAX_CACHE) {
-      const oldestKey = tileCache.keys().next().value;
-      tileCache.delete(oldestKey);
-    }
-    tileCache.set(key, entry);
+    entry.img.src = url;
     return entry;
   }
 
-  function clearCustomTileCache() {
-    for (const key of Array.from(tileCache.keys())) {
-      if (key.startsWith('custom/')) {
-        tileCache.delete(key);
-      }
+  function dropTiles(test) {
+    for (const [key, entry] of tileCache) {
+      if (test(key, entry)) releaseTile(key, entry);
     }
   }
 
   function notifyAndroid() {
+    centerDirty = false;
+    if (!hasCenter || !active) return;
+    const crs = currentTileCrs();
+    if (lastCenter && lastCenter.crs === crs && lastCenter.lat === centerLat && lastCenter.lng === centerLng) return;
+    lastCenter = { lat: centerLat, lng: centerLng, crs };
     if (coordsLive) {
       coordsLive.textContent = `${currentTileCrs()} ${centerLat.toFixed(5)}, ${centerLng.toFixed(5)}`;
     }
@@ -510,18 +529,28 @@
 
   // Android supplies the selected app locale, which can differ from the WebView locale.
   let english = false;
-  window.useEnglish = function() {
-    english = true;
-    document.documentElement.lang = 'en';
-    document.title = 'Pick on map';
-    canvas.setAttribute('aria-label', 'Map. Use the arrow keys to pan and plus or minus to zoom.');
-    document.querySelector('.city-bar').setAttribute('aria-label', 'Jump to city');
-    const cities = ['Beijing', 'Shanghai', 'Guangzhou', 'Shenzhen', 'Chengdu', 'Hangzhou'];
-    document.querySelectorAll('.city-btn').forEach((button, i) => { button.textContent = cities[i]; });
-    document.querySelectorAll('.zoom-btn').forEach((button, i) => {
-      button.setAttribute('aria-label', i === 0 ? 'Zoom in' : 'Zoom out');
-    });
-    tileRetryPill.textContent = 'Tiles unavailable · Retry';
+  const cityBar = document.querySelector('.city-bar');
+  const cityButtons = Array.from(document.querySelectorAll('.city-btn'));
+  const zoomButtons = Array.from(document.querySelectorAll('.zoom-btn'));
+  const original = {
+    title: document.title,
+    canvas: canvas.getAttribute('aria-label'),
+    cityBar: cityBar.getAttribute('aria-label'),
+    cities: cityButtons.map(button => button.textContent),
+    zoom: zoomButtons.map(button => button.getAttribute('aria-label')),
+    retry: tileRetryPill.textContent
+  };
+  window.useEnglish = function(enabled = true) {
+    english = enabled;
+    document.documentElement.lang = english ? 'en' : 'zh-CN';
+    document.title = english ? 'Pick on map' : original.title;
+    canvas.setAttribute('aria-label', english ? 'Map. Use the arrow keys to pan and plus or minus to zoom.' : original.canvas);
+    cityBar.setAttribute('aria-label', english ? 'Jump to city' : original.cityBar);
+    const cities = english ? ['Beijing', 'Shanghai', 'Guangzhou', 'Shenzhen', 'Chengdu', 'Hangzhou'] : original.cities;
+    cityButtons.forEach((button, i) => { button.textContent = cities[i]; });
+    const zoomLabels = english ? ['Zoom in', 'Zoom out'] : original.zoom;
+    zoomButtons.forEach((button, i) => button.setAttribute('aria-label', zoomLabels[i]));
+    tileRetryPill.textContent = english ? 'Tiles unavailable · Retry' : original.retry;
     updateBadge();
   };
 
@@ -540,16 +569,16 @@
   }
 
   function scheduleRender() {
-    if (rafPending) return;
-    rafPending = true;
-    requestAnimationFrame(render);
+    if (active && frame === null) frame = requestAnimationFrame(render);
   }
 
   // Keep the route in WGS-84 while the user switches between tile coordinate systems.
   let route = null;
+  let projected = null;
   const maxWaypoints = 2000;
 
   function publishRoute() {
+    projected = null;
     if (window.AndroidBridge && window.AndroidBridge.onRouteChanged) {
       window.AndroidBridge.onRouteChanged(route.map(point => point.join(',')).join('\n'));
     }
@@ -593,26 +622,39 @@
   function drawRoute(left, top, dark) {
     const width = TILE_SIZE * Math.pow(2, zoom);
     const gcj = currentTileCrs() === 'GCJ02';
-    let previous = viewWidth / 2;
-    const pixels = route.map(([lat, lng]) => {
-      const position = gcj ? wgs84ToGcj02(lat, lng) : [lat, lng];
-      const [x, y] = latLngToWorldPx(position[0], position[1], zoom);
-      // Draw the shorter segment across the date line.
-      const local = x - left;
-      previous = local + width * Math.round((previous - local) / width);
-      return [previous, y - top];
-    });
+    // Project only on route, zoom or CRS changes. Panning shifts the cached world coordinates.
+    if (!projected || projected.zoom !== zoom || projected.gcj !== gcj) {
+      let previous = null;
+      const pixels = route.map(([lat, lng]) => {
+        const position = gcj ? wgs84ToGcj02(lat, lng) : [lat, lng];
+        const [x, y] = latLngToWorldPx(position[0], position[1], zoom);
+        previous = previous === null ? x : x + width * Math.round((previous - x) / width);
+        return [previous, y];
+      });
+      projected = { pixels, zoom, gcj };
+    }
+    const pixels = projected.pixels;
+    const offset = width * Math.round((left + viewWidth / 2 - pixels[0][0]) / width) - left;
     ctx.save();
     ctx.beginPath();
-    pixels.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+    for (let i = 0; i < pixels.length; i++) {
+      const x = pixels[i][0] + offset, y = pixels[i][1] - top;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
     ctx.strokeStyle = dark ? '#5eead4' : '#0f766e';
     ctx.lineWidth = 4;
     ctx.stroke();
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.font = 'bold 11px sans-serif';
-    pixels.forEach(([x, y], i) => {
+    const occupied = new Set();
+    pixels.forEach((point, i) => {
+      const x = point[0] + offset, y = point[1] - top;
       if (x < -20 || y < -20 || x > viewWidth + 20 || y > viewHeight + 20) return;
+      const cell = Math.floor(y / 24) * 10000 + Math.floor(x / 24);
+      if (occupied.has(cell) && i !== pixels.length - 1) return;
+      occupied.add(cell);
       ctx.beginPath();
       ctx.arc(x, y, i < 99 ? 12 : 17, 0, PI * 2);
       ctx.fillStyle = dark ? '#99f6e4' : '#115e59';
@@ -624,11 +666,18 @@
   }
 
   function render() {
-    rafPending = false;
-    if (viewWidth <= 0 || viewHeight <= 0) return;
+    frame = null;
+    if (!active || viewWidth <= 0 || viewHeight <= 0) return;
+    if (centerDirty) notifyAndroid();
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const dark = darkScheme && darkScheme.matches;
+    if (!hasCenter) {
+      // Native initialization may still be restoring a custom layer. Never request placeholder tiles.
+      ctx.fillStyle = dark ? '#12282f' : '#f0fdfa';
+      ctx.fillRect(0, 0, viewWidth, viewHeight);
+      return;
+    }
     ctx.fillStyle = dark ? '#091820' : '#ecfeff';
     ctx.fillRect(0, 0, viewWidth, viewHeight);
 
@@ -699,7 +748,8 @@
       }
 
       const [cwx, cwy] = latLngToWorldPx(cpLat, cpLng, zoom);
-      const destX = cwx - topLeftX;
+      const world = TILE_SIZE * maxTileIdx;
+      const destX = cwx - topLeftX + world * Math.round((cx - cwx) / world);
       const destY = cwy - topLeftY;
       const midX = viewWidth / 2;
       const midY = viewHeight / 2;
@@ -746,6 +796,7 @@
 
   window.setCenterFromAndroid = function(lat, lng, coordSystem) {
     if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+    hasCenter = true;
     const crs = coordSystem === 'WGS84' ? 'WGS84' : 'GCJ02';
     const targetCrs = currentTileCrs();
     if (crs === targetCrs) {
@@ -782,7 +833,8 @@
     const prevCrs = currentTileCrs();
     const nextTemplate = (typeof templateUrl === 'string') ? templateUrl.trim() : '';
     const nextCustomCrs = (crs === 'GCJ02') ? 'GCJ02' : 'WGS84';
-    clearCustomTileCache();
+    if (customTemplate === nextTemplate && customCrs === nextCustomCrs) return;
+    dropTiles(key => key.startsWith('custom/'));
 
     customTemplate = nextTemplate;
     customCrs = nextCustomCrs;
@@ -810,6 +862,8 @@
   window.setTileLayer = function(mode) {
     const wantCustom = (mode === 'custom' && !!customTemplate);
     const newMode = wantCustom ? 'custom' : 'osm';
+    if (tileLayer === newMode) return;
+    dropTiles((key, entry) => !entry.loaded);
     const oldCrs = currentTileCrs();
     tileLayer = newMode;
     const newCrs = currentTileCrs();
@@ -846,7 +900,8 @@
   };
 
   window.changeZoom = function(deltaZ) {
-    const nextZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoom + deltaZ));
+    if (!Number.isFinite(deltaZ)) return;
+    const nextZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoom + Math.round(deltaZ)));
     if (nextZoom !== zoom) {
       zoom = nextZoom;
       updateBadge();
@@ -858,11 +913,7 @@
   };
 
   window.retryFailedTiles = function() {
-    for (const [key, entry] of tileCache.entries()) {
-      if (entry.error || !entry.loaded) {
-        tileCache.delete(key);
-      }
-    }
+    dropTiles((key, entry) => entry.error);
     if (tileRetryPill) {
       tileRetryPill.hidden = true;
     }
@@ -870,6 +921,7 @@
   };
 
   function panByScreenDelta(dx, dy) {
+    if (!active || !hasCenter || !Number.isFinite(dx) || !Number.isFinite(dy)) return;
     const [cx, cy] = latLngToWorldPx(centerLat, centerLng, zoom);
     const scale = TILE_SIZE * Math.pow(2, zoom);
     const nextX = cx - dx;
@@ -877,8 +929,8 @@
     const [lat, lng] = worldPxToLatLng(nextX, nextY, zoom);
     centerLat = lat;
     centerLng = lng;
+    centerDirty = true;
     scheduleRender();
-    notifyAndroid();
   }
 
   function centerOnCanvasOffset(offsetX, offsetY) {
@@ -955,6 +1007,7 @@
         if (route) addRoutePoint(x, y);
         else centerOnCanvasOffset(x, y);
       }
+      if (centerDirty) notifyAndroid();
       hadPinch = false;
       pinchDist = 0;
     } else if (activePointers.size === 1) {
@@ -988,6 +1041,27 @@
     window.changeZoom(e.deltaY < 0 ? 1 : -1);
   }, { passive: false });
 
+  window.setMapActive = function(enabled) {
+    if (active === enabled) return;
+    if (!enabled && centerDirty) notifyAndroid();
+    active = enabled;
+    if (enabled) {
+      resize();
+      notifyAndroid();
+      return;
+    }
+    if (frame !== null) cancelAnimationFrame(frame);
+    frame = null;
+    activePointers.clear();
+    crosshair.classList.remove('dragging');
+    dropTiles((key, entry) => !entry.loaded);
+  };
+  window.addEventListener('pagehide', () => {
+    window.setMapActive(false);
+    dropTiles(() => true);
+    projected = null;
+  });
+  window.addEventListener('pageshow', event => { if (event.persisted) window.setMapActive(true); });
   resize();
   updateBadge();
 })();

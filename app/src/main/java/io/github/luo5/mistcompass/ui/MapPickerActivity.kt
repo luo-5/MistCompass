@@ -8,6 +8,9 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.ViewGroup
 import android.text.InputFilter
 import android.text.InputType
 import android.view.View
@@ -27,6 +30,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.widget.doAfterTextChanged
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import io.github.luo5.mistcompass.BuildConfig
 import io.github.luo5.mistcompass.R
@@ -57,7 +61,6 @@ class MapPickerActivity : AppCompatActivity() {
     private var requestedCoordSystem: CoordSystem = CoordSystem.GCJ02
     private var targetField: String = TARGET_MAIN
 
-    @Volatile
     private var trackedCoords: TrackedCoords = createTrackedCoords(
         ConfigManager.DEFAULT_INPUT_LAT,
         ConfigManager.DEFAULT_INPUT_LNG,
@@ -71,7 +74,10 @@ class MapPickerActivity : AppCompatActivity() {
 
     private val drawRoute by lazy { intent.getBooleanExtra(EXTRA_DRAW_ROUTE, false) }
     private var routePoints = ""
-    private var pageReady: Boolean = false
+    private var pageReady = false
+    private var resumed = false
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val callbacks = UiCallbacks({ mainHandler.post(it) }, { mainHandler.removeCallbacksAndMessages(null) })
     private val tileSources by lazy { TileSourceStore(this) }
     private val panelBack = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() = closePanel()
@@ -185,7 +191,7 @@ class MapPickerActivity : AppCompatActivity() {
 
             override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
                 val url = request?.url?.toString().orEmpty()
-                if (url.startsWith(ASSET_MAP_URL)) {
+                if (url == ASSET_MAP_URL) {
                     return null
                 }
                 if (!MapTileValidator.isSafeTileRequestUrl(url)) {
@@ -203,10 +209,10 @@ class MapPickerActivity : AppCompatActivity() {
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
+                if (callbacks.closed || isFinishing || url != ASSET_MAP_URL || view == null || view !== binding.webViewMap) return
                 pageReady = true
-                if (getString(R.string.map_language) == "en") {
-                    binding.webViewMap.evaluateJavascript("window.useEnglish();", null)
-                }
+                view.evaluateJavascript("window.setMapActive($resumed);", null)
+                if (getString(R.string.map_language) == "en") view.evaluateJavascript("window.useEnglish();", null)
                 applyTileSource()
 
                 val script = String.format(
@@ -316,7 +322,7 @@ class MapPickerActivity : AppCompatActivity() {
         panelBack.isEnabled = false
         binding.mapPanel.visibility = View.GONE
         binding.bottomCardConfirm.visibility = View.VISIBLE
-        ViewCompat.getWindowInsetsController(binding.root)?.hide(WindowInsetsCompat.Type.ime())
+        WindowCompat.getInsetsController(window, binding.root).hide(WindowInsetsCompat.Type.ime())
         syncTileToggleUi()
     }
 
@@ -480,10 +486,31 @@ class MapPickerActivity : AppCompatActivity() {
         )
     }
 
+    override fun onResume() {
+        super.onResume()
+        resumed = true
+        binding.webViewMap.onResume()
+        if (pageReady) binding.webViewMap.evaluateJavascript("window.setMapActive(true);", null)
+    }
+
+    override fun onPause() {
+        resumed = false
+        if (pageReady) binding.webViewMap.evaluateJavascript("window.setMapActive(false);", null)
+        binding.webViewMap.onPause()
+        super.onPause()
+    }
+
     override fun onDestroy() {
+        callbacks.close()
+        pageReady = false
         binding.webViewMap.apply {
             stopLoading()
             removeJavascriptInterface("AndroidBridge")
+            webChromeClient = null
+            webViewClient = WebViewClient()
+            loadUrl("about:blank")
+            (parent as? ViewGroup)?.removeView(this)
+            removeAllViews()
             destroy()
         }
         super.onDestroy()
@@ -492,7 +519,7 @@ class MapPickerActivity : AppCompatActivity() {
     inner class MapJsBridge {
         @JavascriptInterface
         fun onRouteChanged(encoded: String) {
-            if (!drawRoute || encoded.length > 120_000) return
+            if (callbacks.closed || !drawRoute || encoded.length > 120_000) return
             val rows = if (encoded.isEmpty()) emptyList() else encoded.split('\n', limit = 2001)
             if (rows.size > 2000) return
             val points = rows.map { row ->
@@ -504,8 +531,8 @@ class MapPickerActivity : AppCompatActivity() {
             val meters = points.zipWithNext { a, b ->
                 CoordinateConverter.haversineDistanceMeters(a.first, a.second, b.first, b.second)
             }.sum()
-            runOnUiThread {
-                if (isFinishing || isDestroyed) return@runOnUiThread
+            callbacks.post {
+                if (isFinishing || isDestroyed) return@post
                 routePoints = encoded
                 binding.routeProgress.text = getString(R.string.map_route_progress, points.size, meters / 1000.0)
                 binding.routeUndo.isEnabled = points.isNotEmpty()
@@ -517,17 +544,17 @@ class MapPickerActivity : AppCompatActivity() {
         @JavascriptInterface
         fun onCenterChanged(lat: Double, lng: Double, coordSystem: String) {
             if (!CoordinateConverter.isValidCoordinate(lat, lng)) return
-            updateTrackedCoords(lat, lng, coordSystem)
-            runOnUiThread {
-                if (!isFinishing && !isDestroyed) {
-                    renderCoordTexts()
-                }
+            if (coordSystem != CoordSystem.WGS84.name && coordSystem != CoordSystem.GCJ02.name) return
+            callbacks.post {
+                if (isFinishing || isDestroyed) return@post
+                updateTrackedCoords(lat, lng, coordSystem)
+                if (!drawRoute) renderCoordTexts()
             }
         }
 
         @JavascriptInterface
         fun onZoomChanged(zoom: Int) {
-            restoredZoom = zoom
+            if (zoom in 3..18) callbacks.post { restoredZoom = zoom }
         }
     }
 
