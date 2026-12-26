@@ -2,7 +2,7 @@
 
 > **适用项目：** MistCompass（晨雾罗盘，开源 Android 位置调试模块）
 > **版权方：** `luo-5`
-> **最后更新：** 2026-12-14
+> **最后更新：** 2026-12-27
 >
 > 本政策以简体中文版本为准，如实披露本软件的权限使用与本地数据处理方式。
 
@@ -49,4 +49,4 @@
 
 ## English Summary (For Reference Only)
 
-This Software operates **no backend servers** and includes **no analytics, ads, crash reporting, or telemetry SDKs**. In Standalone Mode, `ACCESS_MOCK_LOCATION` / `FOREGROUND_SERVICE_SPECIAL_USE` (and optional local Root `appops` grant) are used solely to dispatch local test coordinates via Android's `LocationManager` TestProvider API. `INTERNET` is used solely in the Map Picker to fetch map tiles (tile servers can see your IP address and viewed map region). `QUERY_ALL_PACKAGES` is used locally to list apps. Clipboard is accessed only on explicit user button taps. Standalone configurations are saved privately (`MODE_PRIVATE`), while LSPosed Enhanced Mode syncs a `MODE_WORLD_READABLE` preference file so hooks in `system_server` can read it (meaning other local apps may technically read those preferences). Diagnostic logs are written locally via `XposedBridge.log` and may contain package names and coordinates—redact them before sharing publicly.
+This Software operates **no backend servers** and includes **no analytics, ads, crash reporting, or telemetry SDKs**. In Standalone Mode, `ACCESS_MOCK_LOCATION` / `FOREGROUND_SERVICE_SPECIAL_USE` / `POST_NOTIFICATIONS` (and optional local Root `appops` grant) are used solely to dispatch local test coordinates via Android's `LocationManager` TestProvider API and display running / auto-stop notifications. `INTERNET` is used solely in the Map Picker to fetch map tiles (tile servers can see your IP address and viewed map region). `QUERY_ALL_PACKAGES` is used locally to list apps in the App Picker and check effective scope in Status Diagnostics. Clipboard is accessed only on explicit user button taps. Standalone configurations and the up to 15 recent locations are saved privately (`MODE_PRIVATE`), while LSPosed Enhanced Mode syncs a shared preference file via LSPosed `xposedsharedprefs` (which is scrubbed to a minimal disabled state when stopping or switching back to Standalone Mode). Diagnostic logs written locally via `XposedBridge.log` redact coordinates and package names by default, but you should still review logs before sharing publicly.

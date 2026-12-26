@@ -78,7 +78,7 @@ class AboutActivity : AppCompatActivity() {
             showTextDialog(
                 this,
                 getString(R.string.exclusions_title, RestrictedPackages.ALL.size),
-                RestrictedPackages.formatReadableList { getString(it) }
+                RestrictedPackagesFormatter.formatReadableList { getString(it) }
             )
         }
 

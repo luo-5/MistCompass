@@ -6,11 +6,13 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.os.SystemClock
 import android.widget.ArrayAdapter
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import io.github.luo5.mistcompass.R
+import io.github.luo5.mistcompass.config.AutoStop
 import io.github.luo5.mistcompass.config.ConfigManager
 import io.github.luo5.mistcompass.config.EffectiveScopeEvaluator
 import io.github.luo5.mistcompass.config.EffectiveScopeEvaluator.Reason
@@ -78,10 +80,15 @@ class DiagnosticsActivity : AppCompatActivity() {
     }
 
     private fun render(pkg: String, active: Boolean, version: Long?) {
-        val cfg = ConfigManager.AppConfigStore.load(this)
+        val rawCfg = ConfigManager.AppConfigStore.load(this)
+        val cfg = if (AutoStop.expired(rawCfg, System.currentTimeMillis(), SystemClock.elapsedRealtime())) {
+            rawCfg.copy(enabled = false)
+        } else {
+            rawCfg
+        }
         val state = EffectiveScopeEvaluator.Runtime(
             RootShellHelper.hasMockLocationPermission(this), StandaloneLocationService.isRunning,
-            active, active && version != null && version == cfg.configVersion && version > 0
+            active, active && version != null && version == rawCfg.configVersion && version > 0
         )
         fun flag(value: Boolean) = getString(if (value) R.string.diag_yes else R.string.diag_no)
         val standalone = cfg.workMode == ConfigManager.WorkMode.STANDALONE

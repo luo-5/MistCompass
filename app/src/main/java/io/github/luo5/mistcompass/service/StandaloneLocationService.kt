@@ -247,10 +247,11 @@ class StandaloneLocationService : Service() {
         notifyStateChanged(running = false, enabled = false)
         stopForegroundAndSelf()
         runCatching {
+            val lctx = localized
             val notification = NotificationCompat.Builder(this, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_nav_location)
-                .setContentTitle(getString(R.string.app_name))
-                .setContentText(getString(R.string.auto_restored))
+                .setContentTitle(lctx.getString(R.string.app_name))
+                .setContentText(lctx.getString(R.string.auto_restored))
                 .setAutoCancel(true)
                 .setOnlyAlertOnce(true)
                 .build()

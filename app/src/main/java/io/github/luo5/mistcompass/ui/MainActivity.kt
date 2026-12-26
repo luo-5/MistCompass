@@ -242,6 +242,9 @@ class MainActivity : AppCompatActivity() {
             outState.putBoolean(STATE_BLOCK_WIFI, binding.switchBlockWifi.isChecked)
             outState.putBoolean(STATE_BLOCK_CELL, binding.switchBlockCell.isChecked)
             outState.putBoolean(STATE_STRIP_MOCK, binding.switchStripMock.isChecked)
+            outState.putInt(STATE_STOP_OPTION, binding.stopOptions.checkedRadioButtonId)
+            outState.putString(STATE_STOP_CUSTOM, binding.stopCustomMinutes.text?.toString().orEmpty())
+            outState.putBoolean(STATE_STOP_AFTER_ROUTE, binding.stopAfterRoute.isChecked)
         }
         super.onSaveInstanceState(outState)
     }
@@ -301,6 +304,11 @@ class MainActivity : AppCompatActivity() {
         binding.switchBlockWifi.isChecked = state.getBoolean(STATE_BLOCK_WIFI, true)
         binding.switchBlockCell.isChecked = state.getBoolean(STATE_BLOCK_CELL, true)
         binding.switchStripMock.isChecked = state.getBoolean(STATE_STRIP_MOCK, false)
+        val stopOpt = state.getInt(STATE_STOP_OPTION, R.id.stopOff)
+        binding.stopOptions.check(stopOpt)
+        binding.stopCustomMinutes.visibility = if (stopOpt == R.id.stopCustom) View.VISIBLE else View.GONE
+        binding.stopCustomMinutes.setText(state.getString(STATE_STOP_CUSTOM, ""))
+        binding.stopAfterRoute.isChecked = state.getBoolean(STATE_STOP_AFTER_ROUTE, false)
         isProgrammaticUpdate = false
         markUnsaved()
         updateModeBadge()
@@ -1582,5 +1590,8 @@ class MainActivity : AppCompatActivity() {
         private const val STATE_BLOCK_WIFI = "state_block_wifi"
         private const val STATE_BLOCK_CELL = "state_block_cell"
         private const val STATE_STRIP_MOCK = "state_strip_mock"
+        private const val STATE_STOP_OPTION = "state_stop_option"
+        private const val STATE_STOP_CUSTOM = "state_stop_custom"
+        private const val STATE_STOP_AFTER_ROUTE = "state_stop_after_route"
     }
 }

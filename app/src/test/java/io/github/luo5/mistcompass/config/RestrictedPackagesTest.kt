@@ -2,8 +2,10 @@
 // Copyright (C) 2026 luo-5
 package io.github.luo5.mistcompass.config
 
+import io.github.luo5.mistcompass.ui.RestrictedPackagesFormatter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -46,18 +48,18 @@ class RestrictedPackagesTest {
         assertEquals(RestrictedPackages.ALL.size, entries.size)
         assertEquals(RestrictedPackages.ALL, entries.map { it.packageName }.toSet())
         for (entry in entries) {
-            assertTrue(entry.category != 0)
-            assertTrue(entry.displayName != 0)
             assertTrue(entry.packageName.isNotBlank())
+            assertTrue(RestrictedPackagesFormatter.categoryLabelRes(entry.category) != 0)
+            assertNotNull("Missing label mapping for ${entry.packageName}", RestrictedPackagesFormatter.appLabelRes(entry.packageName))
         }
 
         for (folder in listOf("values", "values-en")) {
             val labels = loadStrings(folder)
-            val readable = RestrictedPackages.formatReadableList { id -> labels.getValue(id) }
+            val readable = RestrictedPackagesFormatter.formatReadableList { id -> labels.getValue(id) }
             assertTrue(readable.contains(if (folder == "values") "20 个敏感应用包名" else "20 apps"))
             for (entry in entries) {
-                assertTrue(readable.contains(labels.getValue(entry.category)))
-                assertTrue(readable.contains(labels.getValue(entry.displayName)))
+                assertTrue(readable.contains(labels.getValue(RestrictedPackagesFormatter.categoryLabelRes(entry.category))))
+                assertTrue(readable.contains(labels.getValue(RestrictedPackagesFormatter.appLabelRes(entry.packageName)!!)))
                 assertTrue(readable.contains(entry.packageName))
             }
         }

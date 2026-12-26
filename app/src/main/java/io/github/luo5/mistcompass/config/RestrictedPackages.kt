@@ -2,53 +2,60 @@
 // Copyright (C) 2026 luo-5
 package io.github.luo5.mistcompass.config
 
-import io.github.luo5.mistcompass.R
-
 /**
  * 内置敏感应用硬性排除清单（合规防滥用边界）。
  *
  * 清单涵盖常见考勤打卡与办公、政务反诈与交管、网约车与即时配送骑手端、
  * 校园考勤运动及主流银行支付应用。Hook 核心层（含全局模式）与 UI 层均会
  * 强制跳过清单内包名，始终放行真实位置与原始网络信息。
+ *
+ * 保持纯 Kotlin 无 Android R 资源依赖，确保在 system_server Hook 进程中零额外类加载风险。
  */
 object RestrictedPackages {
 
+    enum class Category {
+        WORK,
+        PUBLIC,
+        TRANSPORT,
+        CAMPUS,
+        FINANCE
+    }
+
     data class RestrictedAppEntry(
-        val category: Int,
-        val displayName: Int,
+        val category: Category,
         val packageName: String
     )
 
     val DISPLAY_ENTRIES: List<RestrictedAppEntry> = listOf(
         // 考勤打卡与企业办公
-        RestrictedAppEntry(R.string.category_work, R.string.app_com_alibaba_android_rimet, "com.alibaba.android.rimet"),
-        RestrictedAppEntry(R.string.category_work, R.string.app_com_tencent_wework, "com.tencent.wework"),
-        RestrictedAppEntry(R.string.category_work, R.string.app_com_ss_android_lark, "com.ss.android.lark"),
+        RestrictedAppEntry(Category.WORK, "com.alibaba.android.rimet"),
+        RestrictedAppEntry(Category.WORK, "com.tencent.wework"),
+        RestrictedAppEntry(Category.WORK, "com.ss.android.lark"),
 
         // 政务服务、反诈与交通管理
-        RestrictedAppEntry(R.string.category_public, R.string.app_com_hicorenational_antifraud, "com.hicorenational.antifraud"),
-        RestrictedAppEntry(R.string.category_public, R.string.app_com_tmri_app_main, "com.tmri.app.main"),
-        RestrictedAppEntry(R.string.category_public, R.string.app_com_chinatax_etax, "com.chinatax.etax"),
+        RestrictedAppEntry(Category.PUBLIC, "com.hicorenational.antifraud"),
+        RestrictedAppEntry(Category.PUBLIC, "com.tmri.app.main"),
+        RestrictedAppEntry(Category.PUBLIC, "com.chinatax.etax"),
 
         // 网约车及即时配送骑手端
-        RestrictedAppEntry(R.string.category_transport, R.string.app_com_sdu_didi_psnger, "com.sdu.didi.psnger"),
-        RestrictedAppEntry(R.string.category_transport, R.string.app_com_sdu_didi_gsui, "com.sdu.didi.gsui"),
-        RestrictedAppEntry(R.string.category_transport, R.string.app_com_sankuai_meituan_dispatch_crowdsource, "com.sankuai.meituan.dispatch.crowdsource"),
-        RestrictedAppEntry(R.string.category_transport, R.string.app_me_ele_crowdsource, "me.ele.crowdsource"),
-        RestrictedAppEntry(R.string.category_transport, R.string.app_com_dada_mobile_android, "com.dada.mobile.android"),
+        RestrictedAppEntry(Category.TRANSPORT, "com.sdu.didi.psnger"),
+        RestrictedAppEntry(Category.TRANSPORT, "com.sdu.didi.gsui"),
+        RestrictedAppEntry(Category.TRANSPORT, "com.sankuai.meituan.dispatch.crowdsource"),
+        RestrictedAppEntry(Category.TRANSPORT, "me.ele.crowdsource"),
+        RestrictedAppEntry(Category.TRANSPORT, "com.dada.mobile.android"),
 
         // 校园打卡与校园运动
-        RestrictedAppEntry(R.string.category_campus, R.string.app_com_lptiyu_tanke, "com.lptiyu.tanke"),
-        RestrictedAppEntry(R.string.category_campus, R.string.app_com_chaoxing_mobile, "com.chaoxing.mobile"),
-        RestrictedAppEntry(R.string.category_campus, R.string.app_com_wisedu_cpdaily, "com.wisedu.cpdaily"),
+        RestrictedAppEntry(Category.CAMPUS, "com.lptiyu.tanke"),
+        RestrictedAppEntry(Category.CAMPUS, "com.chaoxing.mobile"),
+        RestrictedAppEntry(Category.CAMPUS, "com.wisedu.cpdaily"),
 
         // 主流银行与金融支付
-        RestrictedAppEntry(R.string.category_finance, R.string.app_com_eg_android_alipaygphone, "com.eg.android.AlipayGphone"),
-        RestrictedAppEntry(R.string.category_finance, R.string.app_com_unionpay, "com.unionpay"),
-        RestrictedAppEntry(R.string.category_finance, R.string.app_com_icbc, "com.icbc"),
-        RestrictedAppEntry(R.string.category_finance, R.string.app_cmb_pb, "cmb.pb"),
-        RestrictedAppEntry(R.string.category_finance, R.string.app_com_chinamworld_main, "com.chinamworld.main"),
-        RestrictedAppEntry(R.string.category_finance, R.string.app_com_android_bankabc, "com.android.bankabc")
+        RestrictedAppEntry(Category.FINANCE, "com.eg.android.AlipayGphone"),
+        RestrictedAppEntry(Category.FINANCE, "com.unionpay"),
+        RestrictedAppEntry(Category.FINANCE, "com.icbc"),
+        RestrictedAppEntry(Category.FINANCE, "cmb.pb"),
+        RestrictedAppEntry(Category.FINANCE, "com.chinamworld.main"),
+        RestrictedAppEntry(Category.FINANCE, "com.android.bankabc")
     )
 
     val ALL: Set<String> = DISPLAY_ENTRIES.mapTo(LinkedHashSet()) { it.packageName }
@@ -80,24 +87,5 @@ object RestrictedPackages {
             }
         }
         return allowed to blocked
-    }
-
-    /**
-     * 生成便于在「关于」页面展示的分类排除清单文本。
-     */
-    fun formatReadableList(text: (Int) -> String): String {
-        val sb = StringBuilder()
-        sb.appendLine(text(R.string.excluded_intro).format(ALL.size))
-        sb.appendLine()
-        val grouped = DISPLAY_ENTRIES.groupBy { it.category }
-        for ((category, entries) in grouped) {
-            sb.appendLine("【${text(category)}】")
-            for (entry in entries) {
-                sb.appendLine("• ${text(entry.displayName)}  (${entry.packageName})")
-            }
-            sb.appendLine()
-        }
-        sb.append(text(R.string.excluded_footer))
-        return sb.toString()
     }
 }

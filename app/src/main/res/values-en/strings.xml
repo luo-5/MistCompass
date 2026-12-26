@@ -260,4 +260,43 @@
     <string name="language_zh">简体中文</string>
     <string name="language_en">English</string>
     <string name="map_language">en</string>
+
+    <string name="diag_title">Status diagnostics</string>
+    <string name="diag_checking">Checking runtime status…</string>
+    <string name="diag_refresh">Refresh and check</string>
+    <string name="diag_hint">Search installed apps or enter a package name</string>
+    <string name="diag_yes">Yes</string>
+    <string name="diag_no">No</string>
+    <string name="diag_summary">Saved mode: %1$s\nLocation simulation enabled: %2$s\nmock_location granted: %3$s\nLSPosed framework responded: %4$s\nXSharedPreferences readable and synced: %5$s\nStandalone service running: %6$s</string>
+    <string name="diag_unknown">Could not verify installed package and UID. Check the package name.</string>
+    <string name="diag_restricted">This app or another app sharing its UID is on the compliance exclusion list. LSPosed mode always keeps real locations.</string>
+    <string name="diag_self">MistCompass itself or an app sharing its UID. LSPosed mode keeps real locations.</string>
+    <string name="diag_core">System core UID (appId below 10000). LSPosed mode keeps real locations.</string>
+    <string name="diag_off">Location simulation is turned off; real locations are passed through.</string>
+    <string name="diag_permission">Mock location permission was not detected.</string>
+    <string name="diag_stopped">Standalone service is not running.</string>
+    <string name="diag_module">In target scope, but the system framework has not responded yet.</string>
+    <string name="diag_prefs">In target scope, but the matching shared config version is not readable yet.</string>
+    <string name="diag_standalone">Included in standalone global debugging scope.</string>
+    <string name="diag_global">Included in LSPosed global scope.</string>
+    <string name="diag_selected">Included in LSPosed per-app scope (directly or via shared UID).</string>
+    <string name="diag_outside">Outside target scope; real locations are passed through.</string>
+
+    <string name="stop_title">Auto-stop simulation</string>
+    <string name="stop_off">Timer off</string>
+    <string name="stop_15">15 minutes</string>
+    <string name="stop_30">30 minutes</string>
+    <string name="stop_60">1 hour</string>
+    <string name="stop_custom">Custom minutes</string>
+    <string name="stop_custom_hint">Enter an integer from 1 to 1440 (minutes)</string>
+    <string name="stop_after_route">Stop simulation when a one-way route finishes</string>
+    <string name="auto_restored">Real location restored automatically</string>
+    <string name="recent_title">Recent locations · WGS-84 (tap to apply as fixed point and save)</string>
+    <string name="clear_recents">Clear recent</string>
+
+    <string name="hint_altitude">Altitude (−500 to 10000 m)</string>
+    <string name="hint_interval">Push interval (500 to 5000 ms)</string>
+    <string name="invalid_parameters">Altitude must be −500 to 10000 m, and interval must be 500 to 5000 ms</string>
+    <string name="reverse_hint">Longitude may be first; swap before applying?</string>
+    <string name="reverse_apply">Swap &amp; apply</string>
 </resources>
