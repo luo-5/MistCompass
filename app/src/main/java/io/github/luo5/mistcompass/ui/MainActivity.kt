@@ -26,8 +26,11 @@ import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.Lifecycle
 import io.github.luo5.mistcompass.R
+import io.github.luo5.mistcompass.config.AutoStop
+import io.github.luo5.mistcompass.config.RecentLocationStore
 import io.github.luo5.mistcompass.config.ConfigManager
 import io.github.luo5.mistcompass.config.ConfigManager.CoordSystem
 import io.github.luo5.mistcompass.config.ConfigManager.MockConfig
@@ -91,6 +94,8 @@ class MainActivity : AppCompatActivity() {
                 StandaloneLocationService.EXTRA_PERMISSION_FAILED,
                 false
             )
+            lastSavedConfig = ConfigManager.AppConfigStore.load(this@MainActivity)
+            if (running) renderRecents()
             if (binding.switchEnableMock.isChecked != enabled) {
                 val wasUnsaved = hasUnsavedChanges
                 isProgrammaticUpdate = true
@@ -114,6 +119,7 @@ class MainActivity : AppCompatActivity() {
     private val uiHandler = Handler(Looper.getMainLooper())
     private val routeTicker = object : Runnable {
         override fun run() {
+            reconcileExpiry()
             if (binding.tabViewRoute.visibility == View.VISIBLE && binding.switchEnableRoute.isChecked) {
                 updateRoutePreview()
             }
@@ -192,6 +198,8 @@ class MainActivity : AppCompatActivity() {
         setupBottomNavigation()
         setupHeader()
         setupLocationTab()
+        setupAutoStop()
+        renderRecents()
         setupRouteTab()
         setupAppsTab()
         setupSaveButton()
@@ -415,6 +423,59 @@ class MainActivity : AppCompatActivity() {
         binding.cardScope.alpha = if (lsposedEnabled) 1.0f else 0.65f
         refreshStatusBadge()
         updateScopeBadge()
+    }
+
+    private fun setupAutoStop() {
+        binding.stopOptions.setOnCheckedChangeListener { _, id ->
+            binding.stopCustomMinutes.visibility = if (id == R.id.stopCustom) View.VISIBLE else View.GONE
+            if (!isProgrammaticUpdate) markUnsaved()
+        }
+        binding.stopCustomMinutes.doAfterTextChanged { if (!isProgrammaticUpdate) markUnsaved() }
+        binding.stopAfterRoute.setOnCheckedChangeListener { _, _ -> if (!isProgrammaticUpdate) markUnsaved() }
+        binding.clearRecents.setOnClickListener {
+            RecentLocationStore.clear(this)
+            renderRecents()
+        }
+    }
+
+    private fun renderRecents() {
+        binding.recents.removeAllViews()
+        val points = RecentLocationStore.list(this)
+        binding.clearRecents.isEnabled = points.isNotEmpty()
+        for (point in points) {
+            val chip = Chip(this).apply {
+                text = String.format(Locale.US, "%.6f, %.6f", point.lat, point.lng)
+                setChipBackgroundColorResource(R.color.sky_soft_bg)
+                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.sky_dark))
+                setEnsureMinTouchTargetSize(true)
+                setOnClickListener {
+                    val p = convertToCurrentCrs(point.lat, point.lng, CoordSystem.WGS84)
+                    binding.switchEnableRoute.isChecked = false
+                    binding.etLatitude.setText(String.format(Locale.US, "%.6f", p.lat))
+                    binding.etLongitude.setText(String.format(Locale.US, "%.6f", p.lng))
+                    saveConfiguration(showFeedback = true)
+                }
+            }
+            binding.recents.addView(chip)
+        }
+    }
+
+    private fun reconcileExpiry() {
+        val cfg = lastSavedConfig
+        if (!AutoStop.expired(cfg, System.currentTimeMillis(), SystemClock.elapsedRealtime())) return
+        // The running foreground service owns provider cleanup and notification.
+        if (cfg.workMode == WorkMode.STANDALONE && StandaloneLocationService.isRunning) return
+        if (!ConfigManager.AppConfigStore.expire(this, cfg)) {
+            lastSavedConfig = ConfigManager.AppConfigStore.load(this)
+            if (lastSavedConfig.enabled && lastSavedConfig.configVersion != cfg.configVersion) return
+        }
+        lastSavedConfig = cfg.copy(enabled = false)
+        isProgrammaticUpdate = true
+        binding.switchEnableMock.isChecked = false
+        isProgrammaticUpdate = false
+        updateModeBadge()
+        refreshStatusBadge()
+        Snackbar.make(binding.root, R.string.auto_restored, Snackbar.LENGTH_SHORT).show()
     }
 
     private fun setupLocationTab() {
@@ -693,7 +754,7 @@ class MainActivity : AppCompatActivity() {
             if (ok) {
                 currentRouteStartTimeMs = newWallMs
                 currentRouteStartElapsedMs = newElapsedMs
-                lastSavedConfig = updated
+                lastSavedConfig = ConfigManager.AppConfigStore.load(this)
                 companion.setState(StatusCompanion.State.SUCCESS, "已回到起点", autoRevertMs = 2500L)
                 Snackbar.make(binding.root, R.string.msg_route_reset, Snackbar.LENGTH_SHORT).show()
                 updateRoutePreview()
@@ -1125,6 +1186,15 @@ class MainActivity : AppCompatActivity() {
         currentAltitudeMeters = cfg.altitudeMeters
         isProgrammaticUpdate = true
 
+        binding.stopOptions.check(when (cfg.stopMinutes) {
+            0L -> R.id.stopOff
+            15L -> R.id.stop15
+            30L -> R.id.stop30
+            60L -> R.id.stop60
+            else -> R.id.stopCustom
+        })
+        if (binding.stopCustom.isChecked) binding.stopCustomMinutes.setText(cfg.stopMinutes.toString())
+        binding.stopAfterRoute.isChecked = cfg.stopAfterRoute
         setWorkMode(cfg.workMode)
         binding.switchEnableMock.isChecked = cfg.enabled
         binding.switchGlobalMode.isChecked = cfg.globalMode
@@ -1254,13 +1324,30 @@ class MainActivity : AppCompatActivity() {
                 kotlin.math.abs(eLat - lastSavedConfig.routeEndInputLat) > 1e-7 ||
                 kotlin.math.abs(eLng - lastSavedConfig.routeEndInputLng) > 1e-7
             )
-        val routeTurnedOn = routeEnabled && !lastSavedConfig.routeEnabled
+        val routeTurnedOn = routeEnabled && (!lastSavedConfig.routeEnabled ||
+            (binding.switchEnableMock.isChecked && !lastSavedConfig.enabled))
         if (routeEnabled && (currentRouteStartTimeMs <= 0L || routeTurnedOn || endpointsChanged)) {
             currentRouteStartTimeMs = System.currentTimeMillis()
             currentRouteStartElapsedMs = SystemClock.elapsedRealtime()
         }
 
-        val config = MockConfig(
+        val minutes = when (binding.stopOptions.checkedRadioButtonId) {
+            R.id.stop15 -> 15L
+            R.id.stop30 -> 30L
+            R.id.stop60 -> 60L
+            R.id.stopCustom -> binding.stopCustomMinutes.text.toString().toLongOrNull()
+                ?.takeIf { it in 1..AutoStop.MAX_MINUTES } ?: run {
+                    if (binding.switchEnableMock.isChecked) {
+                        binding.stopCustomMinutes.error = getString(R.string.stop_custom_hint)
+                        return false
+                    }
+                    0L
+                }
+            else -> 0L
+        }
+        val draft = MockConfig(
+            stopMinutes = minutes,
+            stopAfterRoute = binding.stopAfterRoute.isChecked,
             workMode = workMode,
             enabled = binding.switchEnableMock.isChecked,
             globalMode = global,
@@ -1286,10 +1373,15 @@ class MainActivity : AppCompatActivity() {
             routeStartElapsedMs = currentRouteStartElapsedMs
         )
 
+        val config = AutoStop.arm(draft, lastSavedConfig, System.currentTimeMillis(), SystemClock.elapsedRealtime())
         val ok = ConfigManager.AppConfigStore.save(this, config)
         if (ok) {
             lastSavedConfig = ConfigManager.AppConfigStore.load(this)
             markSaved()
+            if (config.enabled && workMode == WorkMode.LSPOSED) {
+                RecentLocationStore.record(this, lastSavedConfig)
+                renderRecents()
+            }
             updateModeBadge()
             updateRoutePreview()
             applyWorkModeRuntime(config, showFeedback)
@@ -1394,9 +1486,12 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        val saved = ConfigManager.AppConfigStore.load(this)
-        lastSavedConfig = saved
-        if (!hasUnsavedChanges) {
+        val wasEnabled = lastSavedConfig.enabled
+        lastSavedConfig = ConfigManager.AppConfigStore.load(this)
+        reconcileExpiry()
+        val saved = lastSavedConfig
+        renderRecents()
+        if (!hasUnsavedChanges || (wasEnabled && !saved.enabled)) {
             if (binding.switchEnableMock.isChecked != saved.enabled) {
                 isProgrammaticUpdate = true
                 binding.switchEnableMock.isChecked = saved.enabled

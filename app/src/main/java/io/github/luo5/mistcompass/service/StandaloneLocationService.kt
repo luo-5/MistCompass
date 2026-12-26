@@ -20,6 +20,8 @@ import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import io.github.luo5.mistcompass.R
+import io.github.luo5.mistcompass.config.AutoStop
+import io.github.luo5.mistcompass.config.RecentLocationStore
 import io.github.luo5.mistcompass.config.ConfigManager
 import io.github.luo5.mistcompass.config.ConfigManager.MockConfig
 import io.github.luo5.mistcompass.ui.MainActivity
@@ -101,6 +103,12 @@ class StandaloneLocationService : Service() {
             return START_NOT_STICKY
         }
 
+        if (expired(config)) {
+            startForegroundSafely(buildPlaceholderStopNotification())
+            stopExpired(config)
+            return START_NOT_STICKY
+        }
+
         startForegroundSafely(buildNotification(config, null))
 
         // 若已在运行且 TestProvider 正常，则直接热刷新配置，避免断流间隙
@@ -116,6 +124,7 @@ class StandaloneLocationService : Service() {
             return START_NOT_STICKY
         }
 
+        RecentLocationStore.record(this, config)
         isRunning = true
         notifyStateChanged(running = true, enabled = true)
         if (scheduler == null || scheduler?.isShutdown == true) {
@@ -221,6 +230,29 @@ class StandaloneLocationService : Service() {
         )
     }
 
+    private fun expired(config: MockConfig) =
+        AutoStop.expired(config, System.currentTimeMillis(), SystemClock.elapsedRealtime())
+
+    // Serialize with onStartCommand so an old tick cannot stop a newly saved session.
+    private fun stopExpired(config: MockConfig) {
+        if (ConfigManager.AppConfigStore.loadPrivate(this).configVersion != config.configVersion) return
+        ConfigManager.AppConfigStore.expire(this, config)
+        isRunning = false
+        cleanupTestProviders()
+        notifyStateChanged(running = false, enabled = false)
+        stopForegroundAndSelf()
+        runCatching {
+            val notification = NotificationCompat.Builder(this, CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_nav_location)
+                .setContentTitle(getString(R.string.app_name))
+                .setContentText(getString(R.string.auto_restored))
+                .setAutoCancel(true)
+                .setOnlyAlertOnce(true)
+                .build()
+            getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION_ID + 1, notification)
+        }
+    }
+
     private fun pushTick() {
         try {
             if (!isRunning || Thread.currentThread().isInterrupted) return
@@ -228,6 +260,12 @@ class StandaloneLocationService : Service() {
             if (!config.enabled || config.workMode != ConfigManager.WorkMode.STANDALONE || !config.isCoordinateReady()) {
                 isRunning = false
                 stopForegroundAndSelf()
+                return
+            }
+            if (expired(config)) {
+                android.os.Handler(mainLooper).post {
+                    if (isRunning) stopExpired(config)
+                }
                 return
             }
             val lm = getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return
