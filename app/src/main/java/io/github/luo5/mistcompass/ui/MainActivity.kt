@@ -97,6 +97,7 @@ class MainActivity : AppCompatActivity() {
                 false
             )
             lastSavedConfig = ConfigManager.AppConfigStore.load(this@MainActivity)
+            if (!hasUnsavedChanges) syncPlayback(lastSavedConfig)
             if (running) renderRecents()
             if (binding.switchEnableMock.isChecked != enabled) {
                 val wasUnsaved = hasUnsavedChanges
@@ -217,6 +218,21 @@ class MainActivity : AppCompatActivity() {
         )
         companion.setState(StatusCompanion.State.HAPPY, showBubble = false, autoRevertMs = 2500L)
         ConsentDialog.showIfNeeded(this)
+        if (savedInstanceState == null) applyShortcut(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        applyShortcut(intent)
+    }
+
+    private fun applyShortcut(intent: Intent) {
+        if (!ConsentDialog.isAccepted(this) || intent.action != Intent.ACTION_VIEW) return
+        val id = intent.getStringExtra(ShortcutHelper.EXTRA_ID) ?: return
+        val favorite = FavoriteLocationStore.list(this).firstOrNull { it.id == id } ?: return
+        binding.bottomNavigationView.selectedItemId = R.id.nav_location
+        binding.switchEnableRoute.isChecked = false
+        applyFavorite(favorite)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -705,6 +721,9 @@ class MainActivity : AppCompatActivity() {
             if (ConfigManager.AppConfigStore.save(this, next)) {
                 lastSavedConfig = ConfigManager.AppConfigStore.load(this)
                 syncPlayback(lastSavedConfig)
+                if (next.workMode == WorkMode.STANDALONE && StandaloneLocationService.isRunning) {
+                    StandaloneLocationService.start(this)
+                }
             } else Snackbar.make(binding.root, R.string.msg_save_fail, Snackbar.LENGTH_SHORT).show()
         } else {
             syncPlayback(next)
@@ -1645,6 +1664,10 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (ConsentDialog.isAccepted(this)) ShortcutHelper.refresh(this)
+        if (!hasUnsavedChanges && lastSavedConfig.configVersion != ConfigManager.AppConfigStore.load(this).configVersion) {
+            loadSavedConfig()
+        }
         val wasEnabled = lastSavedConfig.enabled
         lastSavedConfig = ConfigManager.AppConfigStore.load(this)
         reconcileExpiry()

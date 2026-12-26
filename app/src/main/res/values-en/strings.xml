@@ -315,4 +315,6 @@
     <string name="route_error">Check route format and coordinates (2 MB, 2000 points maximum)</string>
     <string name="document_saved">File saved</string>
     <string name="document_error">Could not read or write this document</string>
+
+    <string name="tile_label">MistCompass</string>
 </resources>

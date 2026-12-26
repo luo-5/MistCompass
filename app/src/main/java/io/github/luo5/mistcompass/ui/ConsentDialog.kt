@@ -112,6 +112,7 @@ object ConsentDialog {
             if (input == requiredPhrase) {
                 timer.cancel()
                 markAccepted(activity)
+                ShortcutHelper.refresh(activity)
                 dialog.dismiss()
             }
         }

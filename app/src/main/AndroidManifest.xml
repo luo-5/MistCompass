@@ -74,6 +74,17 @@
             android:label="@string/cd_about_button" />
 
         <service
+            android:name=".service.MistCompassTileService"
+            android:exported="true"
+            android:label="@string/tile_label"
+            android:icon="@drawable/ic_nav_location"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <service
             android:name=".service.StandaloneLocationService"
             android:exported="false"
             android:foregroundServiceType="specialUse">

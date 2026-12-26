@@ -20,6 +20,7 @@ import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import io.github.luo5.mistcompass.R
+import io.github.luo5.mistcompass.config.Playback
 import io.github.luo5.mistcompass.config.AutoStop
 import io.github.luo5.mistcompass.config.RecentLocationStore
 import io.github.luo5.mistcompass.config.ConfigManager
@@ -86,6 +87,21 @@ class StandaloneLocationService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_TOGGLE_PAUSE) {
+            val saved = ConfigManager.AppConfigStore.load(this)
+            if (isRunning && saved.enabled && saved.workMode == ConfigManager.WorkMode.STANDALONE &&
+                saved.isRouteReady() && !expired(saved)
+            ) {
+                val next = Playback.change(saved, System.currentTimeMillis(), SystemClock.elapsedRealtime(),
+                    paused = !saved.routePaused)
+                if (ConfigManager.AppConfigStore.save(this, next)) {
+                    startForegroundSafely(buildNotification(next, null))
+                    notifyStateChanged(running = true, enabled = true)
+                }
+                return START_STICKY
+            }
+        }
+
         if (intent?.action == ACTION_STOP) {
             startForegroundSafely(buildPlaceholderStopNotification())
             val cfg = ConfigManager.AppConfigStore.load(this)
@@ -382,7 +398,8 @@ class StandaloneLocationService : Service() {
                     liveLoc.speed
                 )
             } else {
-                String.format(Locale.US, localized.getString(R.string.notification_speed), config.routeSpeedMps)
+                String.format(Locale.US, localized.getString(R.string.notification_speed),
+                    if (config.routePaused) 0f else config.routeSpeedMps * config.routeRate)
             }
         } else {
             String.format(Locale.US, "WGS-84: %.5f, %.5f", config.wgs84Lat, config.wgs84Lng)
@@ -395,6 +412,15 @@ class StandaloneLocationService : Service() {
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(openIntent)
+            .apply {
+                if (config.isRouteReady()) {
+                    val toggle = PendingIntent.getService(this@StandaloneLocationService, 2,
+                        Intent(this@StandaloneLocationService, StandaloneLocationService::class.java)
+                            .setAction(ACTION_TOGGLE_PAUSE),
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+                    addAction(0, localized.getString(if (config.routePaused) R.string.route_resume else R.string.route_pause), toggle)
+                }
+            }
             .addAction(0, localized.getString(R.string.notification_stop), stopIntent)
             .build()
     }
@@ -419,6 +445,7 @@ class StandaloneLocationService : Service() {
         private const val POWER_LOW_LEGACY = 1
         private const val ACCURACY_FINE_LEGACY = 1
 
+        const val ACTION_TOGGLE_PAUSE = "io.github.luo5.mistcompass.action.TOGGLE_PAUSE"
         const val ACTION_STOP = "io.github.luo5.mistcompass.action.STOP_STANDALONE"
         const val ACTION_STATE_CHANGED = "io.github.luo5.mistcompass.action.STANDALONE_STATE_CHANGED"
         const val EXTRA_RUNNING = "extra_running"

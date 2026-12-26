@@ -3,6 +3,7 @@
 package io.github.luo5.mistcompass.config
 
 import io.github.luo5.mistcompass.R
+import io.github.luo5.mistcompass.ui.ShortcutHelper
 import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
@@ -30,7 +31,7 @@ object FavoriteLocationStore {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         if (!prefs.getBoolean(KEY_INITIALIZED, false)) {
             val seeded = defaultFavorites(context)
-            saveList(context, seeded)
+            saveList(context, seeded, publish = false)
             return seeded
         }
         val raw = prefs.getString(KEY_FAVORITES_JSON, "[]") ?: "[]"
@@ -67,7 +68,11 @@ object FavoriteLocationStore {
         saveList(context, current)
     }
 
-    private fun saveList(context: Context, items: List<FavoriteLocation>) {
+    fun clear(context: Context) {
+        saveList(context, emptyList())
+    }
+
+    private fun saveList(context: Context, items: List<FavoriteLocation>, publish: Boolean = true) {
         val array = JSONArray()
         for (item in items) {
             if (!io.github.luo5.mistcompass.util.CoordinateConverter.isValidCoordinate(item.lat, item.lng)) {
@@ -91,6 +96,7 @@ object FavoriteLocationStore {
             .putBoolean(KEY_INITIALIZED, true)
             .putString(KEY_FAVORITES_JSON, array.toString())
             .apply()
+        if (publish) ShortcutHelper.refresh(context)
     }
 
     private fun parseJson(context: Context, raw: String): List<FavoriteLocation> {
