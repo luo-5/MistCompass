@@ -38,6 +38,7 @@ import java.util.concurrent.atomic.AtomicInteger
  */
 class StandaloneLocationService : Service() {
 
+    private var scheduledIntervalMs = 0L
     private var scheduler: ScheduledExecutorService? = null
     private val activeProviders = CopyOnWriteArrayList<String>()
     private val tickCounter = AtomicInteger(0)
@@ -118,7 +119,8 @@ class StandaloneLocationService : Service() {
 
         isRunning = true
         notifyStateChanged(running = true, enabled = true)
-        if (scheduler == null || scheduler?.isShutdown == true) {
+        if (scheduler == null || scheduler?.isShutdown == true || scheduledIntervalMs != config.pushIntervalMs) {
+            scheduledIntervalMs = config.pushIntervalMs
             startPushLoop()
         }
         return START_STICKY
@@ -216,7 +218,7 @@ class StandaloneLocationService : Service() {
         exec.scheduleWithFixedDelay(
             { pushTick() },
             0L,
-            1000L,
+            scheduledIntervalMs,
             TimeUnit.MILLISECONDS
         )
     }
@@ -286,9 +288,9 @@ class StandaloneLocationService : Service() {
         loc.elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos()
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            loc.verticalAccuracyMeters = (sample.accuracyMeters * 1.2f).coerceAtLeast(3.0f)
-            loc.speedAccuracyMetersPerSecond = if (loc.speed > 0f) 0.5f else 0.1f
-            loc.bearingAccuracyDegrees = if (loc.speed > 0f) 8.0f else 15.0f
+            loc.verticalAccuracyMeters = sample.verticalAccuracyMeters
+            loc.speedAccuracyMetersPerSecond = sample.speedAccuracyMps
+            loc.bearingAccuracyDegrees = sample.bearingAccuracyDegrees
         }
 
         if (sample.satellites != null) {

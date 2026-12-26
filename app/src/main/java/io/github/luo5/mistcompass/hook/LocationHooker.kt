@@ -325,9 +325,9 @@ object LocationHooker {
         mock.elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos()
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            mock.verticalAccuracyMeters = (sample.accuracyMeters * 1.2f).coerceAtLeast(3.0f)
-            mock.speedAccuracyMetersPerSecond = if (mock.speed > 0f) 0.5f else 0.1f
-            mock.bearingAccuracyDegrees = if (mock.speed > 0f) 8.0f else 15.0f
+            mock.verticalAccuracyMeters = sample.verticalAccuracyMeters
+            mock.speedAccuracyMetersPerSecond = sample.speedAccuracyMps
+            mock.bearingAccuracyDegrees = sample.bearingAccuracyDegrees
         }
 
         val extras = Bundle()
@@ -416,12 +416,18 @@ object LocationHooker {
             val exec = Executors.newSingleThreadScheduledExecutor { r ->
                 Thread(r, "MistCompass-Pusher").apply { isDaemon = true }
             }
-            exec.scheduleWithFixedDelay(
-                { pushAllActiveRegistrations() },
-                1000L,
-                1000L,
-                TimeUnit.MILLISECONDS
-            )
+            fun scheduleNext() {
+                SafeReflection.safeRun("LocationHooker.scheduleNext") {
+                    if (!exec.isShutdown) {
+                        val delay = ConfigManager.HookConfigStore.getConfig().pushIntervalMs
+                        exec.schedule({
+                            pushAllActiveRegistrations()
+                            scheduleNext()
+                        }, delay, TimeUnit.MILLISECONDS)
+                    }
+                }
+            }
+            scheduleNext()
             pusherScheduler = exec
             return exec
         }

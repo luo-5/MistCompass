@@ -44,6 +44,7 @@ object ConfigManager {
     private const val KEY_ACCURACY_MIN = "accuracy_min"
     private const val KEY_ACCURACY_MAX = "accuracy_max"
     private const val KEY_JITTER_METERS = "jitter_meters"
+    private const val KEY_INTERVAL = "push_interval_ms"
     private const val KEY_ALTITUDE_METERS = "altitude_meters"
     private const val KEY_BLOCK_WIFI_SCAN = "block_wifi_scan"
     private const val KEY_BLOCK_CELL_INFO = "block_cell_info"
@@ -92,6 +93,7 @@ object ConfigManager {
         val accuracyMaxMeters: Float = 15.0f,
         val jitterMeters: Double = 2.5,
         val altitudeMeters: Double = 45.0,
+        val pushIntervalMs: Long = 1000L,
         val blockWifiScan: Boolean = true,
         val blockCellInfo: Boolean = true,
         val stripMockFlags: Boolean = false,
@@ -195,6 +197,7 @@ object ConfigManager {
             accuracyMaxMeters = accMax,
             jitterMeters = jitter,
             altitudeMeters = altitude,
+            pushIntervalMs = config.pushIntervalMs.coerceIn(500L, 5000L),
             routeStartInputLat = startLat,
             routeStartInputLng = startLng,
             routeEndInputLat = endLat,
@@ -332,6 +335,7 @@ object ConfigManager {
                 .putFloat(KEY_ACCURACY_MIN, normalized.accuracyMinMeters)
                 .putFloat(KEY_ACCURACY_MAX, normalized.accuracyMaxMeters)
                 .putString(KEY_JITTER_METERS, normalized.jitterMeters.toString())
+                .putLong(KEY_INTERVAL, normalized.pushIntervalMs)
                 .putString(KEY_ALTITUDE_METERS, normalized.altitudeMeters.toString())
                 .putBoolean(KEY_BLOCK_WIFI_SCAN, normalized.blockWifiScan)
                 .putBoolean(KEY_BLOCK_CELL_INFO, normalized.blockCellInfo)
@@ -579,6 +583,7 @@ object ConfigManager {
             accuracyMaxMeters = accMax,
             jitterMeters = jitter,
             altitudeMeters = altitude,
+            pushIntervalMs = safeGetLong(prefs, KEY_INTERVAL, 1000L).coerceIn(500L, 5000L),
             blockWifiScan = safeGetBoolean(prefs, KEY_BLOCK_WIFI_SCAN, true),
             blockCellInfo = safeGetBoolean(prefs, KEY_BLOCK_CELL_INFO, true),
             stripMockFlags = safeGetBoolean(prefs, KEY_STRIP_MOCK_FLAGS, false),

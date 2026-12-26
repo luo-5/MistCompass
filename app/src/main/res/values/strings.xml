@@ -92,4 +92,9 @@
     <string name="msg_invalid_packages">请至少选择一个应用</string>
     <string name="msg_clipboard_empty">剪贴板里没有找到坐标</string>
     <string name="msg_clipboard_parsed">已填入剪贴板坐标</string>
+    <string name="hint_altitude">海拔（−500 至 10000 m）</string>
+    <string name="hint_interval">推送间隔（500 至 5000 ms）</string>
+    <string name="invalid_parameters">海拔应为 −500 至 10000 米，间隔应为 500 至 5000 整数毫秒</string>
+    <string name="reverse_hint">经度可能在前，可交换后填入</string>
+    <string name="reverse_apply">交换填入</string>
 </resources>
