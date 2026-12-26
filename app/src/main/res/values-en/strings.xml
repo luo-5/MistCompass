@@ -390,4 +390,12 @@
     <string name="geo_wgs">WGS-84</string>
     <string name="geo_gcj">GCJ-02</string>
     <string name="geo_bd">BD-09</string>
+
+    <string name="report_title">Redacted diagnostics</string>
+    <string name="report_hint">Includes versions, status and counts. Coordinates, app names, packages and tile URLs are omitted.</string>
+    <string name="report_copy">Copy redacted report</string>
+    <string name="report_export">Export text file</string>
+    <string name="report_copied">Redacted report copied</string>
+    <string name="report_saved">Redacted report saved</string>
+    <string name="report_failed">Could not save the file. Check the destination.</string>
 </resources>

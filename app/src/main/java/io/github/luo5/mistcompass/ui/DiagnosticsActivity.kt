@@ -2,6 +2,14 @@
 // Copyright (C) 2026 luo-5
 package io.github.luo5.mistcompass.ui
 
+import android.content.ClipboardManager
+import android.content.ClipData
+import android.os.Build
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.app.NotificationManagerCompat
+import com.google.android.material.snackbar.Snackbar
+import io.github.luo5.mistcompass.BuildConfig
+import io.github.luo5.mistcompass.util.DiagnosticsBundleBuilder
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -27,6 +35,26 @@ class DiagnosticsActivity : AppCompatActivity() {
     private val worker = Executors.newSingleThreadExecutor()
     private var revision = 0
 
+    private var report: String? = null
+    private var pendingExport: String? = null
+    private val export = registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+        val snapshot = pendingExport
+        pendingExport = null
+        if (uri != null && snapshot != null) worker.execute {
+            val result = runCatching { Documents.write(applicationContext, uri, snapshot) }
+            runOnUiThread {
+                if (!isDestroyed) Snackbar.make(binding.root,
+                    if (result.isSuccess) R.string.report_saved else R.string.report_failed,
+                    Snackbar.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString("report", pendingExport)
+        super.onSaveInstanceState(outState)
+    }
+
     private data class Entry(val label: String, val pkg: String) {
         override fun toString() = "$label · $pkg"
     }
@@ -42,6 +70,18 @@ class DiagnosticsActivity : AppCompatActivity() {
         }
         binding.back.setOnClickListener { finish() }
         binding.check.setOnClickListener { refresh() }
+        pendingExport = savedInstanceState?.getString("report")
+        binding.reportCopy.setOnClickListener {
+            val text = report ?: return@setOnClickListener
+            getSystemService(ClipboardManager::class.java).setPrimaryClip(
+                ClipData.newPlainText(getString(R.string.report_title), text)
+            )
+            Snackbar.make(binding.root, R.string.report_copied, Snackbar.LENGTH_SHORT).show()
+        }
+        binding.reportExport.setOnClickListener {
+            pendingExport = report ?: return@setOnClickListener
+            export.launch("MistCompass-diagnostics.txt")
+        }
         binding.target.setOnItemClickListener { parent, _, index, _ ->
             binding.target.setText((parent.getItemAtPosition(index) as Entry).pkg, false)
             refresh()
@@ -70,6 +110,9 @@ class DiagnosticsActivity : AppCompatActivity() {
         val pkg = binding.target.text.toString().trim()
         binding.result.text = ""
         binding.status.setText(R.string.diag_checking)
+        report = null
+        binding.reportCopy.isEnabled = false
+        binding.reportExport.isEnabled = false
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
                 if (request != revision || isDestroyed || isFinishing) return
@@ -96,6 +139,13 @@ class DiagnosticsActivity : AppCompatActivity() {
         binding.status.text = getString(R.string.diag_summary,
             getString(if (standalone) R.string.mode_standalone else R.string.mode_lsposed),
             flag(cfg.enabled), flag(state.mockAllowed), flag(active), flag(state.configReadable), flag(state.running))
+        report = DiagnosticsBundleBuilder.build(
+            cfg, state, BuildConfig.VERSION_NAME, Build.VERSION.SDK_INT, Build.SUPPORTED_ABIS.firstOrNull().orEmpty(),
+            ConfigManager.AppConfigStore.isWorldReadableAvailable(this),
+            NotificationManagerCompat.from(this).areNotificationsEnabled(), ConsentDialog.isAccepted(this)
+        )
+        binding.reportCopy.isEnabled = true
+        binding.reportExport.isEnabled = true
         if (pkg.isEmpty()) return
         val uid = runCatching { packageManager.getApplicationInfo(pkg, 0).uid }.getOrNull()
         val packages = uid?.let { runCatching { packageManager.getPackagesForUid(it)?.toSet() }.getOrNull() }

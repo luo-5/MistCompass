@@ -400,4 +400,12 @@
     <string name="geo_wgs">WGS-84</string>
     <string name="geo_gcj">GCJ-02</string>
     <string name="geo_bd">BD-09</string>
+
+    <string name="report_title">脱敏诊断报告</string>
+    <string name="report_hint">只包含版本、运行状态和数量，不包含坐标、应用名称、包名或瓦片地址。</string>
+    <string name="report_copy">复制脱敏诊断报告</string>
+    <string name="report_export">导出文本文件</string>
+    <string name="report_copied">已复制脱敏报告</string>
+    <string name="report_saved">已保存脱敏报告</string>
+    <string name="report_failed">无法保存文件，请检查所选位置</string>
 </resources>
