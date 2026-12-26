@@ -343,7 +343,8 @@ object LocationHooker {
             nowWallMs = System.currentTimeMillis(),
             nowElapsedMs = SystemClock.elapsedRealtime()
         )
-        val sample = MockLocationFactory.computeSample(safeProvider, config, elapsedRouteSec)
+        val sample = MockLocationFactory.computeSample(safeProvider, config, elapsedRouteSec,
+            nowElapsedMs = SystemClock.elapsedRealtime())
 
         mock.latitude = sample.latitude
         mock.longitude = sample.longitude

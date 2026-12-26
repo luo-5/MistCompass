@@ -334,7 +334,8 @@ class StandaloneLocationService : Service() {
             nowWallMs = System.currentTimeMillis(),
             nowElapsedMs = SystemClock.elapsedRealtime()
         )
-        val sample = MockLocationFactory.computeSample(provider, config, elapsedRouteSec)
+        val sample = MockLocationFactory.computeSample(provider, config, elapsedRouteSec,
+            nowElapsedMs = SystemClock.elapsedRealtime())
 
         loc.latitude = sample.latitude
         loc.longitude = sample.longitude

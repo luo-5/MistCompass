@@ -373,6 +373,38 @@
 
                     </LinearLayout>
 
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="12dp"
+                        android:background="@drawable/bg_glass_card"
+                        android:orientation="vertical"
+                        android:padding="16dp">
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/joystick_title"
+                            android:textColor="@color/text_bright"
+                            android:textStyle="bold"
+                            android:textSize="16sp" />
+
+                        <TextView
+                            android:id="@+id/joystickHelp"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/joystick_help" android:textColor="@color/text_muted" />
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/joystick"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/joystick_title" android:saveEnabled="false" />
+
+                    </LinearLayout>
+
                     <!-- 目标坐标卡片 -->
                     <LinearLayout
                         android:id="@+id/cardCoords"

@@ -94,7 +94,8 @@ object AppPolicyResolver {
             Kind.PASSTHROUGH -> null
             Kind.FIXED_POINT -> config.copy(
                 inputLat = choice.lat, inputLng = choice.lng, coordSystem = ConfigManager.CoordSystem.WGS84,
-                wgs84Lat = choice.lat, wgs84Lng = choice.lng, routeEnabled = false, fuzzyMode = ""
+                wgs84Lat = choice.lat, wgs84Lng = choice.lng, routeEnabled = false, fuzzyMode = "",
+                joystickSpeed = 0f, joystickBearing = 0f, joystickElapsed = 0L
             )
             Kind.FUZZY_PRIVACY -> config.copy(
                 routeEnabled = false, fuzzyMode = config.fuzzyMode.ifEmpty { "CIRCLE_ANCHOR" },

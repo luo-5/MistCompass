@@ -27,6 +27,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.Lifecycle
+import io.github.luo5.mistcompass.service.FloatingJoystickService
 import io.github.luo5.mistcompass.R
 import io.github.luo5.mistcompass.config.ProfileStore
 import io.github.luo5.mistcompass.config.BackupCodec
@@ -125,6 +126,11 @@ class MainActivity : AppCompatActivity() {
     private val routeTicker = object : Runnable {
         override fun run() {
             reconcileExpiry()
+            val joystick = FloatingJoystickService.isRunning
+            if ((joystick || binding.joystick.isChecked) && !hasUnsavedChanges &&
+                lastSavedConfig.configVersion != ConfigManager.AppConfigStore.loadPrivate(this@MainActivity).configVersion
+            ) loadSavedConfig()
+            binding.joystick.isChecked = joystick
             if (binding.tabViewRoute.visibility == View.VISIBLE && binding.switchEnableRoute.isChecked) {
                 updateRoutePreview()
             }
@@ -203,6 +209,7 @@ class MainActivity : AppCompatActivity() {
         setupHeader()
         setupLocationTab()
         setupStrategy()
+        setupJoystick()
         setupProfiles()
         binding.geoTools.setOnClickListener { startActivity(Intent(this, GeoToolsActivity::class.java)) }
         setupAutoStop()
@@ -495,6 +502,48 @@ class MainActivity : AppCompatActivity() {
             }
         }
         radiusOptions.setOnCheckedChangeListener { _, _ -> if (!isProgrammaticUpdate) markUnsaved() }
+    }
+
+    private val overlayPermission = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        if (Settings.canDrawOverlays(this)) startJoystick()
+        else binding.joystick.isChecked = false
+    }
+
+    private fun joystickReady(): Boolean {
+        val c = ConfigManager.AppConfigStore.load(this)
+        return ConsentDialog.isAccepted(this) && c.enabled && !hasUnsavedChanges &&
+            !c.routeEnabled && c.fuzzyMode.isEmpty() &&
+            !AutoStop.expired(c, System.currentTimeMillis(), SystemClock.elapsedRealtime()) &&
+            (c.workMode == WorkMode.LSPOSED || StandaloneLocationService.isRunning)
+    }
+
+    private fun startJoystick() {
+        val ok = runCatching {
+            check(joystickReady() && Settings.canDrawOverlays(this))
+            FloatingJoystickService.start(this)
+        }.isSuccess
+        binding.joystick.isChecked = ok
+        if (!ok) Snackbar.make(binding.root, R.string.joystick_failed, Snackbar.LENGTH_LONG).show()
+    }
+
+    private fun setupJoystick() {
+        binding.joystick.setOnClickListener {
+            when {
+                !binding.joystick.isChecked -> FloatingJoystickService.stop(this)
+                !joystickReady() -> {
+                    binding.joystick.isChecked = false
+                    Snackbar.make(binding.root, R.string.joystick_help, Snackbar.LENGTH_LONG).show()
+                }
+                Settings.canDrawOverlays(this) -> startJoystick()
+                else -> runCatching {
+                    overlayPermission.launch(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        android.net.Uri.parse("package:$packageName")))
+                }.onFailure {
+                    binding.joystick.isChecked = false
+                    Snackbar.make(binding.root, R.string.joystick_failed, Snackbar.LENGTH_LONG).show()
+                }
+            }
+        }
     }
 
     private fun setupAutoStop() {

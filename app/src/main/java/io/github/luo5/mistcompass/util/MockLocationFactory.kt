@@ -31,7 +31,8 @@ object MockLocationFactory {
         provider: String,
         config: MockConfig,
         elapsedRouteSeconds: Double,
-        rng: ThreadLocalRandom = ThreadLocalRandom.current()
+        rng: ThreadLocalRandom = ThreadLocalRandom.current(),
+        nowElapsedMs: Long = 0L
     ): Sample {
         val lat: Double
         val lng: Double
@@ -56,8 +57,11 @@ object MockLocationFactory {
             )
             lat = jittered.lat
             lng = jittered.lng
-            speed = 0.0f
-            bearing = 0.0f
+            // A lost overlay, process death or reboot must not leave a moving fixed point.
+            val live = config.joystickElapsed > 0 && nowElapsedMs >= config.joystickElapsed &&
+                nowElapsedMs - config.joystickElapsed <= 2500L
+            speed = if (live) config.joystickSpeed else 0f
+            bearing = if (live) config.joystickBearing else 0f
         }
 
         val accMin = config.accuracyMinMeters.takeIf { it.isFinite() }?.coerceIn(1.0f, 500.0f) ?: 5.0f

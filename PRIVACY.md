@@ -19,7 +19,7 @@
 
 | 权限 / 数据类别 | 实际用途 | 数据流向与风险提示 |
 | --- | --- | --- |
-| **模拟位置与前台服务 (`ACCESS_MOCK_LOCATION` / `FOREGROUND_SERVICE_SPECIAL_USE` / `POST_NOTIFICATIONS`)** | **仅用于**“独立模式”下向系统 `LocationManager` 测试接口分发调试坐标与展示运行状态及自动停止通知 | 完全在设备本地运行，不上传任何位置数据；停止模拟后立即销毁测试 Provider |
+| **模拟位置与前台服务 (`ACCESS_MOCK_LOCATION` / `FOREGROUND_SERVICE_SPECIAL_USE` / `POST_NOTIFICATIONS`)** | 用于悬浮摇杆前台通知，以及“独立模式”下向系统 `LocationManager` 测试接口分发调试坐标与展示运行状态及自动停止通知 | 完全在设备本地运行，不上传任何位置数据；停止模拟后立即销毁测试 Provider |
 | **Root 权限调用（可选）** | 仅在用户选择“独立模式”且尚未在开发者选项授权时，执行标准命令 `appops set <pkg> android:mock_location allow` | 不修改系统分区、不读取其他应用数据、不收集任何信息 |
 | **网络访问 (`INTERNET`)** | **仅用于**在“地图选点”界面 (`MapPickerActivity`) 加载第三方地图瓦片图像 | 请求由您的设备直接发送至地图瓦片服务器（如 `tile.openstreetmap.org` 等）。**瓦片服务器能够获知您的公网 IP 地址、自定义 User-Agent 及您正在浏览的地图区域**，相关数据处理受对应地图服务商隐私政策约束。除地图选点外，本软件其余页面与 Hook 模块不发起任何网络请求。 |
 | **查询已安装应用 (`QUERY_ALL_PACKAGES`)** | 在“状态自检”中按包名和 UID 本地查询生效原因，在“应用选择器”中列举设备上的应用名称、包名与图标，供用户勾选目标应用及过滤敏感排除清单 | **仅在设备本地内存中读取和展示**，不会保存完整应用清单，也不会上传至任何网络节点。 |
@@ -33,6 +33,7 @@
 | **单应用策略** | 在增强模式下为指定包名保存固定坐标、模糊半径、轨迹或放行策略 | 仅保存在本地配置和用户选择导出的方案文件中；增强模式启用时供框架读取。受限应用、核心 UID 与模块自身不应用模拟策略。 |
 | **离线地理工具、城市索引与瓦片源** | 离线计算、在内置城市表中检索和保存自定义 HTTPS 瓦片模板 | 输入的坐标与城市查询不上传；在地图中跳转会请求该区域瓦片。瓦片源名称、坐标系、模板（可能包含密钥）和选中状态仅存应用私有目录，不随方案导出。 |
 | **脱敏诊断报告** | 用户主动复制或通过系统文件选择器保存文本 | 只输出版本、系统 API 级别与架构、权限和运行状态、配置匹配状态及数量等摘要，不包含坐标、包名、地点名称、瓦片地址或设备序列号。 |
+| **悬浮窗 (SYSTEM_ALERT_WINDOW)** | 仅在用户打开可选悬浮摇杆时申请，使用带通知的特殊用途前台服务，在其他应用上方显示可关闭的控制器 | 只处理摇杆自身的触摸操作，不读取其他窗口内容。模拟坐标和短时运动参数按当前工作模式在本地更新；关闭模拟、撤回权限或退出摇杆即移除。 |
 | **运行日志** | 在 Hook 命中或异常时调用 `XposedBridge.log` 输出诊断信息 | 仅写入本地 LSPosed 日志。**默认日志已脱敏**：坐标仅输出 2 位小数近似值、包名以 `<pkg>` 占位（除非开发者显式开启详细日志）；提交公开 Issue 前仍建议核查。 |
 | **同意状态记录** | 记录首次启动是否已完成免责声明确认 | 仅保存在本地私有 `SharedPreferences`，包含布尔标志与同意时间戳，不关联任何设备指纹或账号。 |
 
@@ -56,4 +57,4 @@
 
 ## English Summary (For Reference Only)
 
-This Software operates **no backend servers** and includes **no analytics, ads, crash reporting, or telemetry SDKs**. In Standalone Mode, `ACCESS_MOCK_LOCATION` / `FOREGROUND_SERVICE_SPECIAL_USE` / `POST_NOTIFICATIONS` (and optional local Root `appops` grant) are used solely to dispatch local test coordinates via Android's `LocationManager` TestProvider API and display running / auto-stop notifications. `INTERNET` is used solely in the Map Picker to fetch map tiles (tile servers can see your IP address and viewed map region). `QUERY_ALL_PACKAGES` is used locally to list apps in the App Picker and check effective scope in Status Diagnostics. Clipboard is accessed only on explicit user button taps. Standalone configurations and the up to 15 recent locations are saved privately (`MODE_PRIVATE`), while LSPosed Enhanced Mode syncs a shared preference file via LSPosed `xposedsharedprefs` (which is scrubbed to a minimal disabled state when stopping or switching back to Standalone Mode). Diagnostic logs written locally via `XposedBridge.log` redact coordinates and package names by default, but you should still review logs before sharing publicly.
+This Software operates **no backend servers** and includes **no analytics, ads, crash reporting, or telemetry SDKs**. The optional floating joystick uses SYSTEM_ALERT_WINDOW only on request and runs as a visible special-use foreground service. In Standalone Mode, `ACCESS_MOCK_LOCATION` / `FOREGROUND_SERVICE_SPECIAL_USE` / `POST_NOTIFICATIONS` (and optional local Root `appops` grant) are used solely to dispatch local test coordinates via Android's `LocationManager` TestProvider API and display running / auto-stop notifications. `INTERNET` is used solely in the Map Picker to fetch map tiles (tile servers can see your IP address and viewed map region). `QUERY_ALL_PACKAGES` is used locally to list apps in the App Picker and check effective scope in Status Diagnostics. Clipboard is accessed only on explicit user button taps. Standalone configurations and the up to 15 recent locations are saved privately (`MODE_PRIVATE`), while LSPosed Enhanced Mode syncs a shared preference file via LSPosed `xposedsharedprefs` (which is scrubbed to a minimal disabled state when stopping or switching back to Standalone Mode). Diagnostic logs written locally via `XposedBridge.log` redact coordinates and package names by default, but you should still review logs before sharing publicly.

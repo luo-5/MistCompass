@@ -137,6 +137,9 @@ object ConfigManager {
         val fuzzyRadius: Long = 1000L,
         val fuzzySalt: Long = 0L,
         val appPolicies: String = "",
+        val joystickSpeed: Float = 0f,
+        val joystickBearing: Float = 0f,
+        val joystickElapsed: Long = 0L,
         val updatedAt: Long = 0L,
         val configVersion: Long = 0L
     ) {
@@ -240,6 +243,9 @@ object ConfigManager {
             fuzzyRadius = cleanRadius(config.fuzzyRadius),
             fuzzySalt = config.fuzzySalt.coerceAtLeast(0L),
             appPolicies = AppPolicyResolver.encode(AppPolicyResolver.decode(config.appPolicies)),
+            joystickSpeed = config.joystickSpeed.takeIf { it.isFinite() && it in 0f..100f } ?: 0f,
+            joystickBearing = config.joystickBearing.takeIf { it.isFinite() && it >= 0f && it < 360f } ?: 0f,
+            joystickElapsed = config.joystickElapsed.coerceAtLeast(0L),
             targetPackages = allowedPackages,
             inputLat = inputLat,
             inputLng = inputLng,
@@ -436,6 +442,9 @@ object ConfigManager {
                 .putLong("fuzzy_radius", normalized.fuzzyRadius)
                 .putLong("fuzzy_salt", normalized.fuzzySalt)
                 .putString("app_policies", normalized.appPolicies)
+                .putFloat("joystick_speed", normalized.joystickSpeed)
+                .putFloat("joystick_bearing", normalized.joystickBearing)
+                .putLong("joystick_elapsed", normalized.joystickElapsed)
                 .putLong(KEY_UPDATED_AT, normalized.updatedAt)
                 .putLong(KEY_CONFIG_VERSION, normalized.configVersion)
                 .commit()
@@ -711,6 +720,9 @@ object ConfigManager {
             fuzzyRadius = cleanRadius(safeGetLong(prefs, "fuzzy_radius", 1000L)),
             fuzzySalt = safeGetLong(prefs, "fuzzy_salt", 0L).coerceAtLeast(0L),
             appPolicies = AppPolicyResolver.encode(AppPolicyResolver.decode(safeGetString(prefs, "app_policies", "").orEmpty())),
+            joystickSpeed = safeGetFloat(prefs, "joystick_speed", 0f).takeIf { it.isFinite() && it in 0f..100f } ?: 0f,
+            joystickBearing = safeGetFloat(prefs, "joystick_bearing", 0f).takeIf { it.isFinite() && it >= 0f && it < 360f } ?: 0f,
+            joystickElapsed = safeGetLong(prefs, "joystick_elapsed", 0L).coerceAtLeast(0L),
             updatedAt = safeGetLong(prefs, KEY_UPDATED_AT, 0L),
             configVersion = safeGetLong(prefs, KEY_CONFIG_VERSION, 0L)
         )

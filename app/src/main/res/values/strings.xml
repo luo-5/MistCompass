@@ -408,4 +408,18 @@
     <string name="report_copied">已复制脱敏报告</string>
     <string name="report_saved">已保存脱敏报告</string>
     <string name="report_failed">无法保存文件，请检查所选位置</string>
+
+    <string name="close">关闭</string>
+    <string name="joystick_title">悬浮摇杆</string>
+    <string name="joystick_running">正在使用摇杆调整模拟位置</string>
+    <string name="joystick_help">请先保存并启用固定坐标模拟，单应用策略保持不变。仅在打开摇杆时申请悬浮窗权限。</string>
+    <string name="joystick_failed">请检查模拟运行状态与悬浮窗权限</string>
+    <string name="joy_drag">拖动悬浮窗</string>
+    <string name="joy_size">切换摇杆大小</string>
+    <string name="joy_opacity">切换透明度</string>
+    <string name="joy_fold">暂停并贴边收起</string>
+    <string name="joy_expand">展开摇杆</string>
+    <string name="joy_pad">拖动摇杆选择方向与速度</string>
+    <string name="joy_lock">锁定方向</string>
+    <string name="joy_unlock">解锁方向</string>
 </resources>

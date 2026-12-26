@@ -398,4 +398,18 @@
     <string name="report_copied">Redacted report copied</string>
     <string name="report_saved">Redacted report saved</string>
     <string name="report_failed">Could not save the file. Check the destination.</string>
+
+    <string name="close">Close</string>
+    <string name="joystick_title">Floating joystick</string>
+    <string name="joystick_running">Adjusting the simulated position with the joystick</string>
+    <string name="joystick_help">Save and enable fixed-point simulation first. Per-app policies stay in effect. Overlay permission is requested only when you turn on the joystick.</string>
+    <string name="joystick_failed">Check simulation status and overlay permission</string>
+    <string name="joy_drag">Drag overlay</string>
+    <string name="joy_size">Change joystick size</string>
+    <string name="joy_opacity">Change opacity</string>
+    <string name="joy_fold">Pause and dock</string>
+    <string name="joy_expand">Expand joystick</string>
+    <string name="joy_pad">Drag to set heading and speed</string>
+    <string name="joy_lock">Lock</string>
+    <string name="joy_unlock">Unlock</string>
 </resources>
