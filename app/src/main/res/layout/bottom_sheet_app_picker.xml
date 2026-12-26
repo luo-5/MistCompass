@@ -128,11 +128,11 @@
 
             <ImageView
                 android:layout_width="wrap_content"
-                android:layout_height="72dp"
+                android:layout_height="88dp"
                 android:adjustViewBounds="true"
-                android:alpha="0.9"
+                android:alpha="0.95"
                 android:scaleType="fitCenter"
-                android:src="@drawable/ic_empty_state"
+                android:src="@drawable/img_empty_state"
                 tools:ignore="ContentDescription" />
 
             <TextView

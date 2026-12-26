@@ -74,8 +74,8 @@ class StatusCompanion(
         revertRunnable?.let { mainHandler.removeCallbacks(it) }
 
         val resId = when (state) {
-            State.IDLE -> R.drawable.ic_companion_idle
-            State.CODING, State.HAPPY, State.SUCCESS -> R.drawable.ic_companion_active
+            State.IDLE -> R.drawable.img_companion_badge
+            State.CODING, State.HAPPY, State.SUCCESS -> R.drawable.img_companion_badge_active
         }
         avatarView.setImageResource(resId)
         if (state != State.IDLE) {

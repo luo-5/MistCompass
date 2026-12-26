@@ -1438,9 +1438,9 @@
             android:contentDescription="@string/cd_companion_avatar"
             android:elevation="6dp"
             android:focusable="true"
-            android:padding="6dp"
+            android:padding="4dp"
             android:scaleType="fitCenter"
-            android:src="@drawable/ic_companion_idle" />
+            android:src="@drawable/img_companion_badge" />
     </LinearLayout>
 
 </FrameLayout>

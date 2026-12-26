@@ -34,12 +34,18 @@
 
 ## 4. 美术素材生成与编排声明
 
-以下位图资源于 **2026-12-14** 使用 **AI 图像生成工具（Gemini / Antigravity `image-generator`）** 生成，并由本项目作者（`luo-5`）完成提示词设计、视觉筛选、透明背景抠图与界面编排：
+以下位图资源使用 **AI 图像生成工具（Gemini / Antigravity `image-generator`）** 生成，并由本项目作者（`luo-5`）完成提示词设计、视觉筛选、透明背景抠图与界面编排：
 
+**2026-12-14 生成：**
 - `app/src/main/res/drawable-nodpi/bg_main_mist.jpg`（主界面背景）
 - `app/src/main/res/drawable-nodpi/img_brand_compass.png`（顶部品牌罗盘徽章）
 - `app/src/main/res/drawable-nodpi/img_card_location.png`（定位设置卡插画）
 - `app/src/main/res/drawable-nodpi/img_card_route.png`（动态轨迹卡插画）
 - `app/src/main/res/drawable-nodpi/img_card_privacy.png`（应用与隐私卡插画）
+
+**2026-12-25 生成：**
+- `app/src/main/res/drawable-nodpi/img_empty_state.png`（收藏夹与应用选择器空状态插画）
+- `app/src/main/res/drawable-nodpi/img_companion_badge.png`（悬浮状态罗盘伴侣闲置态徽章）
+- `app/src/main/res/drawable-nodpi/img_companion_badge_active.png`（悬浮状态罗盘伴侣活跃态徽章）
 
 其余矢量 XML 图标与界面布局均为本项目原创设计。

@@ -12,7 +12,6 @@
 | Xposed Bridge API (`de.robv.android.xposed:api:82`) | rovo89 / Xposed | Apache-2.0 | 仅 `compileOnly` 编译期引用，不打包入 APK |
 | AndroidX Core KTX (`androidx.core:core-ktx:1.13.1`) | The Android Open Source Project | Apache-2.0 | Android Jetpack 基础库 |
 | AndroidX AppCompat (`androidx.appcompat:appcompat:1.7.0`) | The Android Open Source Project | Apache-2.0 | Android 兼容库 |
-| AndroidX ConstraintLayout (`androidx.constraintlayout:constraintlayout:2.1.4`) | The Android Open Source Project | Apache-2.0 | 界面布局库 |
 | AndroidX RecyclerView (`androidx.recyclerview:recyclerview:1.3.2`) | The Android Open Source Project | Apache-2.0 | 列表组件 |
 | Material Components for Android (`com.google.android.material:material:1.12.0`) | Google LLC | Apache-2.0 | Material Design 3 组件 |
 | Kotlin Standard Library (2.0.21) | JetBrains s.r.o. | Apache-2.0 | Kotlin 标准库 |
@@ -35,12 +34,18 @@
 
 ## 4. 美术素材生成与编排声明
 
-以下位图资源于 **2026-12-14** 使用 **AI 图像生成工具（Gemini / Antigravity `image-generator`）** 生成，并由本项目作者（`luo-5`）完成提示词设计、视觉筛选、透明背景抠图与界面编排：
+以下位图资源使用 **AI 图像生成工具（Gemini / Antigravity `image-generator`）** 生成，并由本项目作者（`luo-5`）完成提示词设计、视觉筛选、透明背景抠图与界面编排：
 
+**2026-12-14 生成：**
 - `app/src/main/res/drawable-nodpi/bg_main_mist.jpg`（主界面背景）
 - `app/src/main/res/drawable-nodpi/img_brand_compass.png`（顶部品牌罗盘徽章）
 - `app/src/main/res/drawable-nodpi/img_card_location.png`（定位设置卡插画）
 - `app/src/main/res/drawable-nodpi/img_card_route.png`（动态轨迹卡插画）
 - `app/src/main/res/drawable-nodpi/img_card_privacy.png`（应用与隐私卡插画）
+
+**2026-12-25 生成：**
+- `app/src/main/res/drawable-nodpi/img_empty_state.png`（收藏夹与应用选择器空状态插画）
+- `app/src/main/res/drawable-nodpi/img_companion_badge.png`（悬浮状态罗盘伴侣闲置态徽章）
+- `app/src/main/res/drawable-nodpi/img_companion_badge_active.png`（悬浮状态罗盘伴侣活跃态徽章）
 
 其余矢量 XML 图标与界面布局均为本项目原创设计。

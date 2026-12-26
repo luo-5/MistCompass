@@ -1,6 +1,6 @@
 # 美术素材生成与接入清单（ART_TODO）
 
-> **额度策略**：图像生成每 5 小时约有 5 张额度。第 1 轮已生成并接入 P1–P5（共 5 张）；P6–P7 当前保持原创矢量占位，App 已可完整编译运行，待额度恢复后直接说“继续补图”即可补齐。
+> **额度策略**：图像生成每 5 小时约有 5 张额度。第 1 轮已生成并接入 P1–P5（5 张），第 2 轮已于 2026-12-25 补齐并接入 P6 与 P7 闲置/活跃双态（3 张）；全部计划美术素材现已 100% 完成。
 > **提示词规范**：无文字、无水印、无商标 Logo、现代极简扁平矢量质感插画、晨雾青岚（Teal `#0F766E` / `#14B8A6` + 浅雾白 `#F0FDFA` + 琥珀点缀 `#F59E0B`）配色、严禁出现任何动物/鱼类/食物等第三方 IP 元素。
 
 | 优先级 | 用途 | 目标文件 | 建议尺寸 / 格式 | 状态 | 生图提示词 |
@@ -10,5 +10,5 @@
 | P3 | Tab 1 定位设置卡插画 | `app/src/main/res/drawable-nodpi/img_card_location.png` | 384x384 PNG 透明底 | **已生成并接入**（2026-12-14） | Minimalist flat vector illustration of a modern geometric map pin hovering above concentric radar rings, mist teal #0F766E #14B8A6 and warm amber #F59E0B accent, isolated on white background, no text, no watermark. |
 | P4 | Tab 2 动态轨迹卡插画 | `app/src/main/res/drawable-nodpi/img_card_route.png` | 384x384 PNG 透明底 | **已生成并接入**（2026-12-14） | Minimalist flat vector illustration of a smooth curved navigation path connecting two geometric waypoints with a sleek directional arrow, mist teal #0F766E #14B8A6 and amber #F59E0B, no text, no watermark. |
 | P5 | Tab 3 应用与隐私防护卡插画 | `app/src/main/res/drawable-nodpi/img_card_privacy.png` | 384x384 PNG 透明底 | **已生成并接入**（2026-12-14） | Minimalist flat vector illustration of a sleek geometric shield protecting a stylized satellite signal wave, mist teal #0F766E #14B8A6 and slate gray, no text, no watermark. |
-| P6 | 弹窗空状态插画（当前矢量 `ic_empty_state.xml` 占位） | `app/src/main/res/drawable-nodpi/img_empty_state.png` | 384x384 PNG 透明底 | **待生成**（下轮补图） | Minimalist flat vector illustration of an open clean geometric compass dial resting calmly with soft cloud curves, light mist teal #CCFBF1 and #0F766E, peaceful minimal empty state graphic, no text, no watermark, no animals. |
-| P7 | 悬浮状态罗盘伴侣静态图（当前矢量 `ic_companion_idle/active.xml` 占位） | `app/src/main/res/drawable-nodpi/img_companion_badge.png` | 256x256 PNG 透明底 | **待生成**（下轮补图） | Minimalist geometric cute glowing compass orb with tiny orbital satellite ring, soft mist teal #14B8A6 and warm amber #F59E0B core, clean flat vector badge, no face, no animals, no text, no watermark. |
+| P6 | 弹窗空状态插画（替代原矢量 `ic_empty_state.xml`） | `app/src/main/res/drawable-nodpi/img_empty_state.png` | 384x384 PNG 透明底 | **已生成并接入**（2026-12-25） | Minimalist flat vector illustration of an open clean geometric compass dial resting calmly above soft mist cloud ribbons and subtle dotted orbital arcs, mist mint #CCFBF1, bright teal #14B8A6, deep pine teal #0F766E, cool slate #94A3B8 and tiny warm amber #F59E0B center dot, no text, no watermark, no animals. |
+| P7 | 悬浮状态罗盘伴侣双态静态图（闲置态 + 活跃态） | `app/src/main/res/drawable-nodpi/img_companion_badge.png`、`img_companion_badge_active.png` | 256x256 PNG 透明底 | **已生成并接入**（2026-12-25） | Idle: sleek geometric mist-teal compass orb enclosed by a tilted satellite orbital ring; Active: warm cream glow with deep teal compass star, amber gold orbital ring and core dot, radiating teal signal arcs; flat vector badge, no face, no animals, no text, no watermark. |

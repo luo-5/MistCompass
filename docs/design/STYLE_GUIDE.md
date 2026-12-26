@@ -30,5 +30,5 @@
 - **顶栏**：顶部半透明微雾 Header，左侧为原创卫星罗盘图标，右侧提供「关于与许可」入口图标按钮。
 
 ## 4. 伴侣图标与动效规范（`StatusCompanion`）
-- **完全淘汰 GIF**：采用静态原创矢量图或静态 PNG（`ic_companion_idle` / `ic_companion_active`），配合 Android `ObjectAnimator` 实现轻柔上下呼吸浮动（`translationY` `0f -> -6f -> 0f`）与点击弹性缩放反馈。
+- **完全淘汰 GIF**：采用静态原创 PNG（`img_companion_badge` / `img_companion_badge_active`），仅在状态切换与点击交互时配合 Android `ObjectAnimator` 触发轻量上下弹性浮动（`translationY` `0f -> -6f -> 0f`）与缩放反馈，空闲时不占用主线程重绘。
 - **严格原创边界**：禁止出现任何动物、鱼类、米饭等第三方角色元素，所有视觉元素围绕「极简星轨罗盘 / 几何卫星信标」展开。
