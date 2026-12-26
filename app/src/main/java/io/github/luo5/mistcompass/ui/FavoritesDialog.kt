@@ -7,6 +7,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
+import androidx.core.widget.doAfterTextChanged
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import io.github.luo5.mistcompass.R
@@ -37,19 +38,37 @@ object FavoritesDialog {
         val binding = BottomSheetFavoritesBinding.inflate(LayoutInflater.from(activity))
         bottomSheet.setContentView(binding.root)
 
-        var list = FavoriteLocationStore.list(activity).toMutableList()
+        var all = FavoriteLocationStore.list(activity)
+        val list = all.toMutableList()
+        lateinit var adapter: FavAdapter
 
-        fun updateEmptyState() {
-            if (list.isEmpty()) {
-                binding.layoutFavEmpty.visibility = View.VISIBLE
-                binding.rvFavorites.visibility = View.GONE
-            } else {
-                binding.layoutFavEmpty.visibility = View.GONE
-                binding.rvFavorites.visibility = View.VISIBLE
-            }
+        fun filter() {
+            val query = binding.favSearch.text.toString()
+            list.clear()
+            list.addAll(FavoriteLocationStore.search(all, query))
+            binding.clearFavorites.isEnabled = all.isNotEmpty() && query.isBlank()
+            binding.favEmptyText.setText(if (all.isEmpty()) R.string.msg_favorites_empty else R.string.fav_no_match)
+            binding.layoutFavEmpty.visibility = if (list.isEmpty()) View.VISIBLE else View.GONE
+            binding.rvFavorites.visibility = if (list.isEmpty()) View.GONE else View.VISIBLE
+            adapter.notifyDataSetChanged()
         }
 
-        lateinit var adapter: FavAdapter
+        fun refresh() {
+            all = FavoriteLocationStore.list(activity)
+            filter()
+            onFavoritesChanged?.invoke()
+        }
+
+        fun offerUndo(previous: List<FavoriteLocation>, message: Int) {
+            refresh()
+            Snackbar.make(binding.root, message, Snackbar.LENGTH_LONG).setAction(R.string.fav_undo) {
+                val current = FavoriteLocationStore.list(activity)
+                val ids = current.map { it.id }.toSet()
+                FavoriteLocationStore.saveList(activity, current + previous.filterNot { it.id in ids })
+                refresh()
+            }.show()
+        }
+
         adapter = FavAdapter(
             items = list,
             onApply = { fav ->
@@ -69,35 +88,30 @@ object FavoritesDialog {
                 }
             },
             onDelete = { fav ->
-                MaterialAlertDialogBuilder(activity)
-                    .setTitle(R.string.title_delete_favorite)
-                    .setMessage(activity.getString(R.string.msg_delete_favorite_confirm, fav.name))
-                    .setNegativeButton(R.string.btn_cancel, null)
-                    .setPositiveButton(R.string.btn_delete) { _, _ ->
-                        FavoriteLocationStore.delete(activity, fav.id)
-                        val idx = list.indexOfFirst { it.id == fav.id }
-                        if (idx >= 0) {
-                            list.removeAt(idx)
-                            adapter.notifyItemRemoved(idx)
-                        }
-                        updateEmptyState()
-                        onFavoritesChanged?.invoke()
-                    }
-                    .show()
+                FavoriteLocationStore.delete(activity, fav.id)
+                offerUndo(listOf(fav), R.string.fav_deleted)
+            },
+            onEdit = { fav ->
+                FavoriteLocationStore.update(activity, fav)
+                refresh()
             }
         )
 
         binding.rvFavorites.layoutManager = LinearLayoutManager(activity)
         binding.rvFavorites.adapter = adapter
-        updateEmptyState()
+        binding.favSearch.doAfterTextChanged { filter() }
+        binding.clearFavorites.setOnClickListener {
+            val previous = all
+            FavoriteLocationStore.clear(activity)
+            offerUndo(previous, R.string.fav_cleared)
+        }
+        filter()
 
         binding.btnAddCurrentFav.setOnClickListener {
-            promptAddFavorite(activity, currentLat, currentLng, currentCrs) { newFav ->
-                list.add(0, newFav)
-                adapter.notifyItemInserted(0)
+            promptAddFavorite(activity, currentLat, currentLng, currentCrs) {
+                binding.favSearch.text.clear()
+                refresh()
                 binding.rvFavorites.scrollToPosition(0)
-                updateEmptyState()
-                onFavoritesChanged?.invoke()
             }
         }
 
@@ -159,11 +173,20 @@ object FavoritesDialog {
         private val onApply: (FavoriteLocation) -> Unit,
         private val onSetStart: ((FavoriteLocation) -> Unit)?,
         private val onSetEnd: ((FavoriteLocation) -> Unit)?,
-        private val onDelete: (FavoriteLocation) -> Unit
+        private val onDelete: (FavoriteLocation) -> Unit,
+        private val onEdit: (FavoriteLocation) -> Unit
     ) : RecyclerView.Adapter<FavAdapter.ViewHolder>() {
 
+        private val drafts = mutableMapOf<String, String>()
+
         inner class ViewHolder(val binding: ItemFavoriteLocationBinding) :
-            RecyclerView.ViewHolder(binding.root)
+            RecyclerView.ViewHolder(binding.root) {
+            var boundId: String? = null
+
+            init {
+                binding.favTags.doAfterTextChanged { text -> boundId?.let { drafts[it] = text.toString() } }
+            }
+        }
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
             val binding = ItemFavoriteLocationBinding.inflate(
@@ -185,6 +208,18 @@ object FavoritesDialog {
                 item.lng
             )
 
+            holder.boundId = null
+            holder.binding.favTags.setText(drafts[item.id] ?: item.tags.joinToString(", "))
+            holder.boundId = item.id
+            holder.binding.favPin.isChecked = item.pinned
+            holder.binding.favPin.setOnClickListener {
+                onEdit(item.copy(pinned = holder.binding.favPin.isChecked))
+            }
+            holder.binding.saveFavTags.setOnClickListener {
+                val tags = FavoriteLocationStore.tags(holder.binding.favTags.text.toString())
+                drafts.remove(item.id)
+                onEdit(item.copy(tags = tags))
+            }
             holder.binding.btnFavApply.setOnClickListener { onApply(item) }
             if (onSetStart != null) {
                 holder.binding.btnFavSetStart.visibility = View.VISIBLE

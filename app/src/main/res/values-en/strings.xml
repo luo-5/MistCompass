@@ -317,4 +317,25 @@
     <string name="document_error">Could not read or write this document</string>
 
     <string name="tile_label">MistCompass</string>
+
+    <string name="fav_search">Search names or tags</string>
+    <string name="fav_tags">Tags (comma-separated)</string>
+    <string name="fav_pin">Pin</string>
+    <string name="fav_save_tags">Save tags</string>
+    <string name="fav_clear">Clear favorites</string>
+    <string name="fav_no_match">No matching favorites</string>
+    <string name="fav_undo">Undo</string>
+    <string name="fav_deleted">Favorite removed</string>
+    <string name="fav_cleared">Favorites cleared</string>
+    <string name="profiles_title">Profiles</string>
+    <string name="profiles_name">Profile name (up to 64 characters)</string>
+    <string name="profiles_save">Save current settings by name</string>
+    <string name="profiles_apply">Apply selected profile</string>
+    <string name="profiles_delete">Delete selected profile</string>
+    <string name="profiles_rename">Rename selected profile</string>
+    <string name="profiles_export">Export all profiles as JSON</string>
+    <string name="profiles_import">Import JSON (replace matching names)</string>
+    <string name="profiles_failure">Check the name, profile or file (up to 64 profiles, 512 KB total)</string>
+    <string name="profiles_ok">Done</string>
+    <string name="profiles_summary">Imported %1$d profiles, filtered %2$d items</string>
 </resources>

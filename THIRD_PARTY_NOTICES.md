@@ -15,6 +15,7 @@
 | AndroidX RecyclerView (`androidx.recyclerview:recyclerview:1.3.2`) | The Android Open Source Project | Apache-2.0 | 列表组件 |
 | Material Components for Android (`com.google.android.material:material:1.12.0`) | Google LLC | Apache-2.0 | Material Design 3 组件 |
 | Kotlin Standard Library (2.0.21) | JetBrains s.r.o. | Apache-2.0 | Kotlin 标准库 |
+| Android JSON (com.vaadin.external.google:android-json:0.0.20131108.vaadin1) | Android Open Source Project | Apache-2.0 | 仅用于本地单元测试，不打包入 APK |
 | JUnit 4 (`junit:junit:4.13.2`) | JUnit Team | EPL-1.0 | 仅用于本地单元测试，不打包入 APK |
 
 ---

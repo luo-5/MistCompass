@@ -327,4 +327,25 @@
     <string name="document_error">无法读写此文档</string>
 
     <string name="tile_label">晨雾定位</string>
+
+    <string name="fav_search">按名称或标签搜索</string>
+    <string name="fav_tags">标签（逗号分隔）</string>
+    <string name="fav_pin">置顶</string>
+    <string name="fav_save_tags">保存标签</string>
+    <string name="fav_clear">清空收藏</string>
+    <string name="fav_no_match">暂无匹配的收藏</string>
+    <string name="fav_undo">撤销</string>
+    <string name="fav_deleted">已删除收藏</string>
+    <string name="fav_cleared">已清空收藏</string>
+    <string name="profiles_title">场景方案</string>
+    <string name="profiles_name">方案名称（最多 64 字）</string>
+    <string name="profiles_save">按名称保存当前参数</string>
+    <string name="profiles_apply">应用选中方案</string>
+    <string name="profiles_delete">删除选中方案</string>
+    <string name="profiles_rename">重命名选中方案</string>
+    <string name="profiles_export">导出所有方案为 JSON</string>
+    <string name="profiles_import">导入 JSON（覆盖同名方案）</string>
+    <string name="profiles_failure">请检查名称、方案或文件（最多 64 个方案，共 512 KB）</string>
+    <string name="profiles_ok">操作完成</string>
+    <string name="profiles_summary">已导入 %1$d 个方案，自动过滤 %2$d 项</string>
 </resources>

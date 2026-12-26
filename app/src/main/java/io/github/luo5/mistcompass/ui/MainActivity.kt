@@ -28,6 +28,8 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.Lifecycle
 import io.github.luo5.mistcompass.R
+import io.github.luo5.mistcompass.config.ProfileStore
+import io.github.luo5.mistcompass.config.BackupCodec
 import io.github.luo5.mistcompass.config.Playback
 import io.github.luo5.mistcompass.util.GpxKmlCodec
 import io.github.luo5.mistcompass.util.PolylineRouteEngine
@@ -200,6 +202,7 @@ class MainActivity : AppCompatActivity() {
         setupBottomNavigation()
         setupHeader()
         setupLocationTab()
+        setupProfiles()
         setupAutoStop()
         renderRecents()
         setupRouteTab()
@@ -519,6 +522,76 @@ class MainActivity : AppCompatActivity() {
         Snackbar.make(binding.root, R.string.auto_restored, Snackbar.LENGTH_SHORT).show()
     }
 
+    private val profiles by lazy { ProfileStore.open(applicationContext) }
+
+    private fun editProfiles(edit: ProfileStore.() -> Unit) {
+        bgExecutor.execute {
+            val result = runCatching { profiles.edit(); profiles.list().keys.toList() }
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                result.onSuccess { names ->
+                    binding.profileList.adapter = android.widget.ArrayAdapter(
+                        this, android.R.layout.simple_spinner_dropdown_item, names
+                    )
+                }.onFailure {
+                    Snackbar.make(binding.root, R.string.profiles_failure, Snackbar.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    private val profileExport = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) editProfiles {
+            Documents.write(applicationContext, uri, BackupCodec.encode(list()))
+            runOnUiThread { Snackbar.make(binding.root, R.string.profiles_ok, Snackbar.LENGTH_SHORT).show() }
+        }
+    }
+
+    private val profileImport = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) editProfiles {
+            val result = restore(Documents.read(applicationContext, uri, BackupCodec.MAX_BYTES))
+            runOnUiThread {
+                Snackbar.make(binding.root, getString(R.string.profiles_summary, result.items.size, result.filtered),
+                    Snackbar.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private fun setupProfiles() = with(binding) {
+        editProfiles { }
+        profileSave.setOnClickListener { saveConfiguration(false, profileName.text.toString()) }
+        profileRename.setOnClickListener {
+            val name = profileName.text.toString()
+            val old = profileList.selectedItem as? String ?: return@setOnClickListener
+            editProfiles { rename(old, name) }
+        }
+        profileDelete.setOnClickListener {
+            val old = profileList.selectedItem as? String ?: return@setOnClickListener
+            editProfiles { delete(old) }
+        }
+        profileImport.setOnClickListener { this@MainActivity.profileImport.launch(arrayOf("application/json", "text/plain")) }
+        profileExport.setOnClickListener { this@MainActivity.profileExport.launch("MistCompass.json") }
+        profileApply.setOnClickListener {
+            val name = profileList.selectedItem as? String ?: return@setOnClickListener
+            editProfiles {
+                val selected = list().getValue(name)
+                runOnUiThread {
+                    if (isDestroyed || !ConsentDialog.isAccepted(this@MainActivity)) return@runOnUiThread
+                    val now = System.currentTimeMillis()
+                    val elapsed = SystemClock.elapsedRealtime()
+                    val current = ConfigManager.AppConfigStore.load(this@MainActivity)
+                    val active = current.enabled && !AutoStop.expired(current, now, elapsed)
+                    val config = AutoStop.arm(selected.copy(enabled = active,
+                        routeStartTimeMs = now, routeStartElapsedMs = elapsed), current, now, elapsed)
+                    if (ConfigManager.AppConfigStore.save(this@MainActivity, config)) {
+                        loadSavedConfig()
+                        applyWorkModeRuntime(config, true)
+                    } else Snackbar.make(root, R.string.msg_save_fail, Snackbar.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
     private fun setupLocationTab() {
         binding.switchEnableMock.setOnCheckedChangeListener { _, isChecked ->
             if (!isProgrammaticUpdate) {
@@ -823,7 +896,8 @@ class MainActivity : AppCompatActivity() {
                 currentLat = lat,
                 currentLng = lng,
                 currentCrs = getSelectedCoordSystem(),
-                onApply = { fav -> applyFavoriteAsStart(fav) }
+                onApply = { fav -> applyFavoriteAsStart(fav) },
+                onFavoritesChanged = { renderFavoriteChips() }
             )
         }
 
@@ -893,7 +967,8 @@ class MainActivity : AppCompatActivity() {
                 currentLat = lat,
                 currentLng = lng,
                 currentCrs = getSelectedCoordSystem(),
-                onApply = { fav -> applyFavoriteAsEnd(fav) }
+                onApply = { fav -> applyFavoriteAsEnd(fav) },
+                onFavoritesChanged = { renderFavoriteChips() }
             )
         }
 
@@ -1412,7 +1487,7 @@ class MainActivity : AppCompatActivity() {
         updateRoutePreview()
     }
 
-    private fun saveConfiguration(showFeedback: Boolean): Boolean {
+    private fun saveConfiguration(showFeedback: Boolean, profileName: String? = null): Boolean {
         val (lat, lng) = getCurrentInputs()
         if (!CoordinateConverter.isValidCoordinate(lat, lng)) {
             Snackbar.make(binding.root, R.string.msg_invalid_coords, Snackbar.LENGTH_LONG).show()
@@ -1550,6 +1625,10 @@ class MainActivity : AppCompatActivity() {
             routeStartElapsedMs = currentRouteStartElapsedMs
         )
 
+        if (profileName != null) {
+            editProfiles { save(profileName, draft) }
+            return true
+        }
         val config = AutoStop.arm(draft, lastSavedConfig, System.currentTimeMillis(), SystemClock.elapsedRealtime())
         val ok = ConfigManager.AppConfigStore.save(this, config)
         if (ok) {

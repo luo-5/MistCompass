@@ -492,6 +492,86 @@
                             android:text="@string/stop_after_route" />
                     </LinearLayout>
 
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="12dp"
+                        android:background="@drawable/bg_glass_card"
+                        android:orientation="vertical"
+                        android:padding="16dp">
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/profiles_title"
+                            android:textColor="@color/text_bright"
+                            android:textStyle="bold"
+                            android:textSize="16sp" />
+
+                        <EditText
+                            android:id="@+id/profileName"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:hint="@string/profiles_name" android:singleLine="true" android:maxLength="64" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/profileSave"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/profiles_save" />
+
+                        <Spinner
+                            android:id="@+id/profileList"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:contentDescription="@string/profiles_title" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/profileApply"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/profiles_apply" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/profileRename"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/profiles_rename" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/profileDelete"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/profiles_delete" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/profileExport"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/profiles_export" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/profileImport"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/profiles_import" />
+
+                    </LinearLayout>
+
                     <!-- 常用地点收藏夹卡片 -->
                     <LinearLayout
                         android:id="@+id/cardFavorites"
