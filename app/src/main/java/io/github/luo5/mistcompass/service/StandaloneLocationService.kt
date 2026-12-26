@@ -38,6 +38,10 @@ import java.util.concurrent.atomic.AtomicInteger
  */
 class StandaloneLocationService : Service() {
 
+    private val localized: Context
+        get() = androidx.core.content.ContextCompat.getContextForLanguage(this)
+
+
     private var scheduler: ScheduledExecutorService? = null
     private val activeProviders = CopyOnWriteArrayList<String>()
     private val tickCounter = AtomicInteger(0)
@@ -60,7 +64,7 @@ class StandaloneLocationService : Service() {
     private fun buildPlaceholderStopNotification(): Notification {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_nav_location)
-            .setContentTitle("晨雾罗盘 · 正在停止服务")
+            .setContentTitle(localized.getString(R.string.notification_stopping))
             .setSilent(true)
             .setOnlyAlertOnce(true)
             .build()
@@ -302,10 +306,10 @@ class StandaloneLocationService : Service() {
         if (nm.getNotificationChannel(CHANNEL_ID) == null) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "位置模拟服务状态",
+                localized.getString(R.string.notification_channel),
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "独立模式下持续向系统提供测试位置信息"
+                description = localized.getString(R.string.notification_description)
                 setShowBadge(false)
             }
             nm.createNotificationChannel(channel)
@@ -332,13 +336,13 @@ class StandaloneLocationService : Service() {
             if (liveLoc != null) {
                 String.format(
                     Locale.US,
-                    "轨迹仿真中 · %.5f, %.5f (%.1f m/s)",
+                    localized.getString(R.string.notification_live),
                     liveLoc.latitude,
                     liveLoc.longitude,
                     liveLoc.speed
                 )
             } else {
-                String.format(Locale.US, "轨迹仿真中 · %.1f m/s", config.routeSpeedMps)
+                String.format(Locale.US, localized.getString(R.string.notification_speed), config.routeSpeedMps)
             }
         } else {
             String.format(Locale.US, "WGS-84: %.5f, %.5f", config.wgs84Lat, config.wgs84Lng)
@@ -346,12 +350,12 @@ class StandaloneLocationService : Service() {
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_nav_location)
-            .setContentTitle("晨雾罗盘 · 独立模式运行中")
+            .setContentTitle(localized.getString(R.string.notification_running))
             .setContentText(content)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(openIntent)
-            .addAction(0, "停止", stopIntent)
+            .addAction(0, localized.getString(R.string.notification_stop), stopIntent)
             .build()
     }
 

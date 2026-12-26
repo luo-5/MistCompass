@@ -41,11 +41,11 @@ class StatusCompanion(
     private var bubbleSeq: Long = 0L
 
     private val statusTips = listOf(
-        "位置服务已就绪",
-        "当前配置本地保存",
-        "卫星罗盘运行中",
-        "点击可查看状态",
-        "支持坐标与轨迹模拟"
+        context.getString(R.string.tip_ready),
+        context.getString(R.string.tip_local),
+        context.getString(R.string.tip_active),
+        context.getString(R.string.tip_tap),
+        context.getString(R.string.tip_modes)
     )
 
     init {

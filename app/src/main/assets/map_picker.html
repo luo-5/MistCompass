@@ -251,6 +251,24 @@
     border-radius: 8px;
     pointer-events: none;
   }
+  .city-btn, .tile-retry-pill, .zoom-btn { min-block-size: 48px; min-inline-size: 48px; }
+  .tile-retry-pill { top: 148px; }
+  @media (max-height: 480px) { .tile-retry-pill { top: 128px; } }
+  @media (prefers-color-scheme: dark) {
+    html, body { background: #091820; color-scheme: dark; }
+    #mapCanvas { filter: brightness(0.72) saturate(0.85); }
+    .city-btn, .zoom-btn, .tile-retry-pill, .zoom-badge, .attribution-badge {
+      color: #ccfbf1;
+      background: rgba(15, 38, 46, 0.96);
+      border-color: #33776e;
+    }
+    .city-btn:active, .tile-retry-pill:active, .zoom-btn:active {
+      background: #134342;
+      color: #f2fcfa;
+    }
+    .crosshair-dot, .pulse-ring { border-color: #5eead4; }
+    :where(button):focus-visible { outline-color: #5eead4; }
+  }
 </style>
 </head>
 <body>
@@ -490,11 +508,34 @@
     }
   }
 
+  // Android supplies the selected app locale, which can differ from the WebView locale.
+  let english = false;
+  window.useEnglish = function() {
+    english = true;
+    document.documentElement.lang = 'en';
+    document.title = 'Pick on map';
+    canvas.setAttribute('aria-label', 'Map. Use the arrow keys to pan and plus or minus to zoom.');
+    document.querySelector('.city-bar').setAttribute('aria-label', 'Jump to city');
+    const cities = ['Beijing', 'Shanghai', 'Guangzhou', 'Shenzhen', 'Chengdu', 'Hangzhou'];
+    document.querySelectorAll('.city-btn').forEach((button, i) => { button.textContent = cities[i]; });
+    document.querySelectorAll('.zoom-btn').forEach((button, i) => {
+      button.setAttribute('aria-label', i === 0 ? 'Zoom in' : 'Zoom out');
+    });
+    tileRetryPill.textContent = 'Tiles unavailable · Retry';
+    updateBadge();
+  };
+
+  const darkScheme = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
+  if (darkScheme) {
+    if (darkScheme.addEventListener) darkScheme.addEventListener('change', scheduleRender);
+    else if (darkScheme.addListener) darkScheme.addListener(scheduleRender);
+  }
+
   function updateBadge() {
-    const label = tileLayer === 'custom' ? `自定义(${currentTileCrs()})` : 'OSM';
+    const label = tileLayer === 'custom' ? (english ? 'Custom' : '自定义') + `(${currentTileCrs()})` : 'OSM';
     zoomBadge.textContent = `Z${zoom} · ${label}`;
     attributionBadge.textContent = tileLayer === 'custom'
-      ? '自定义瓦片源'
+      ? (english ? 'Custom tile source' : '自定义瓦片源')
       : '© OpenStreetMap contributors (ODbL)';
   }
 
@@ -509,7 +550,8 @@
     if (viewWidth <= 0 || viewHeight <= 0) return;
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.fillStyle = '#ecfeff';
+    const dark = darkScheme && darkScheme.matches;
+    ctx.fillStyle = dark ? '#091820' : '#ecfeff';
     ctx.fillRect(0, 0, viewWidth, viewHeight);
 
     const [cx, cy] = latLngToWorldPx(centerLat, centerLng, zoom);
@@ -534,7 +576,7 @@
         if (entry.loaded && entry.img.naturalWidth > 0) {
           ctx.drawImage(entry.img, screenX, screenY, TILE_SIZE, TILE_SIZE);
         } else {
-          ctx.fillStyle = '#f0fdfa';
+          ctx.fillStyle = dark ? '#12282f' : '#f0fdfa';
           ctx.fillRect(screenX, screenY, TILE_SIZE, TILE_SIZE);
           ctx.strokeStyle = 'rgba(20, 184, 166, 0.16)';
           ctx.lineWidth = 1;

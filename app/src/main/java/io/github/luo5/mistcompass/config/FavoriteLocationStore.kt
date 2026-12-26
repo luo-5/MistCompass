@@ -2,6 +2,7 @@
 // Copyright (C) 2026 luo-5
 package io.github.luo5.mistcompass.config
 
+import io.github.luo5.mistcompass.R
 import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
@@ -28,12 +29,12 @@ object FavoriteLocationStore {
     fun list(context: Context): List<FavoriteLocation> {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         if (!prefs.getBoolean(KEY_INITIALIZED, false)) {
-            val seeded = defaultFavorites()
+            val seeded = defaultFavorites(context)
             saveList(context, seeded)
             return seeded
         }
         val raw = prefs.getString(KEY_FAVORITES_JSON, "[]") ?: "[]"
-        return parseJson(raw)
+        return parseJson(context, raw)
     }
 
     fun add(
@@ -46,7 +47,7 @@ object FavoriteLocationStore {
         require(io.github.luo5.mistcompass.util.CoordinateConverter.isValidCoordinate(lat, lng)) {
             "Invalid favorite coordinate: ($lat, $lng)"
         }
-        val cleanName = name.trim().ifEmpty { "未命名地点" }
+        val cleanName = name.trim().ifEmpty { context.getString(R.string.unnamed_location) }
         val item = FavoriteLocation(
             id = UUID.randomUUID().toString(),
             name = cleanName,
@@ -92,14 +93,19 @@ object FavoriteLocationStore {
             .apply()
     }
 
-    private fun parseJson(raw: String): List<FavoriteLocation> {
+    private fun parseJson(context: Context, raw: String): List<FavoriteLocation> {
         val result = ArrayList<FavoriteLocation>()
         try {
             val array = JSONArray(raw)
             for (i in 0 until array.length()) {
                 val obj = array.optJSONObject(i) ?: continue
                 val id = obj.optString("id").takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString()
-                val name = obj.optString("name").takeIf { it.isNotBlank() } ?: "未命名地点"
+                val name = when (id) {
+                    "preset-beijing-tiananmen" -> context.getString(R.string.preset_beijing)
+                    "preset-shanghai-oriental-pearl" -> context.getString(R.string.preset_shanghai)
+                    "preset-shenzhen-civic-center" -> context.getString(R.string.preset_shenzhen)
+                    else -> obj.optString("name").ifBlank { context.getString(R.string.unnamed_location) }
+                }
                 val lat = obj.optDouble("lat", Double.NaN)
                 val lng = obj.optDouble("lng", Double.NaN)
                 if (!lat.isFinite() || !lng.isFinite()) continue
@@ -116,12 +122,12 @@ object FavoriteLocationStore {
         return result
     }
 
-    private fun defaultFavorites(): List<FavoriteLocation> {
+    private fun defaultFavorites(context: Context): List<FavoriteLocation> {
         val now = System.currentTimeMillis()
         return listOf(
             FavoriteLocation(
                 id = "preset-beijing-tiananmen",
-                name = "北京天安门",
+                name = context.getString(R.string.preset_beijing),
                 lat = 39.908823,
                 lng = 116.397470,
                 coordSystem = ConfigManager.CoordSystem.GCJ02,
@@ -129,7 +135,7 @@ object FavoriteLocationStore {
             ),
             FavoriteLocation(
                 id = "preset-shanghai-oriental-pearl",
-                name = "上海东方明珠",
+                name = context.getString(R.string.preset_shanghai),
                 lat = 31.239663,
                 lng = 121.499763,
                 coordSystem = ConfigManager.CoordSystem.GCJ02,
@@ -137,7 +143,7 @@ object FavoriteLocationStore {
             ),
             FavoriteLocation(
                 id = "preset-shenzhen-civic-center",
-                name = "深圳市民中心",
+                name = context.getString(R.string.preset_shenzhen),
                 lat = 22.543527,
                 lng = 114.057939,
                 coordSystem = ConfigManager.CoordSystem.GCJ02,

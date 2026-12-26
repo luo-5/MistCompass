@@ -21,6 +21,15 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.MistCompass">
 
+        <service
+            android:name="androidx.appcompat.app.AppLocalesMetadataHolderService"
+            android:enabled="false"
+            android:exported="false">
+            <meta-data
+                android:name="autoStoreLocales"
+                android:value="true" />
+        </service>
+
         <!-- LSPosed / Xposed 模块声明 -->
         <meta-data
             android:name="xposedmodule"
@@ -57,7 +66,7 @@
         <activity
             android:name=".ui.AboutActivity"
             android:exported="false"
-            android:label="关于与开源许可" />
+            android:label="@string/cd_about_button" />
 
         <service
             android:name=".service.StandaloneLocationService"

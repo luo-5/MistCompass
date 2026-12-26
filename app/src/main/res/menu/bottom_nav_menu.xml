@@ -3,13 +3,13 @@
     <item
         android:id="@+id/nav_location"
         android:icon="@drawable/ic_nav_location"
-        android:title="定位" />
+        android:title="@string/nav_location" />
     <item
         android:id="@+id/nav_route"
         android:icon="@drawable/ic_nav_route"
-        android:title="轨迹" />
+        android:title="@string/nav_route" />
     <item
         android:id="@+id/nav_apps"
         android:icon="@drawable/ic_nav_apps"
-        android:title="应用" />
+        android:title="@string/nav_apps" />
 </menu>

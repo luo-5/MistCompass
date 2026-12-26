@@ -22,7 +22,6 @@ import android.text.TextWatcher
 import android.view.View
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
-import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -69,7 +68,7 @@ class MainActivity : AppCompatActivity() {
         if (!granted && !isFinishing && !isDestroyed) {
             Snackbar.make(
                 binding.root,
-                "未授予通知权限，独立定位服务仍可运行，但状态栏提示将被系统隐藏",
+                getString(R.string.notification_denied),
                 Snackbar.LENGTH_LONG
             ).show()
         }
@@ -103,10 +102,10 @@ class MainActivity : AppCompatActivity() {
             updateModeBadge()
             refreshStatusBadge()
             if (permFailed) {
-                companion.setState(StatusCompanion.State.IDLE, "模拟位置权限未生效", autoRevertMs = 3000L)
+                companion.setState(StatusCompanion.State.IDLE, getString(R.string.mock_missing), autoRevertMs = 3000L)
                 showMockPermissionGuideSnackbar()
             } else if (!running && !enabled) {
-                companion.setState(StatusCompanion.State.IDLE, "独立模式已停止", autoRevertMs = 2400L)
+                companion.setState(StatusCompanion.State.IDLE, getString(R.string.standalone_stopped), autoRevertMs = 2400L)
             }
         }
     }
@@ -160,11 +159,10 @@ class MainActivity : AppCompatActivity() {
         }
 
         markUnsaved()
-        companion.setState(StatusCompanion.State.CODING, "已带回新位置", autoRevertMs = 2500L)
+        companion.setState(StatusCompanion.State.CODING, getString(R.string.location_received), autoRevertMs = 2500L)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO)
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
@@ -423,7 +421,7 @@ class MainActivity : AppCompatActivity() {
                 markUnsaved()
                 updateModeBadge()
                 if (isChecked) {
-                    companion.setState(StatusCompanion.State.HAPPY, "位置模拟已开启", autoRevertMs = 2500L)
+                    companion.setState(StatusCompanion.State.HAPPY, getString(R.string.simulation_on), autoRevertMs = 2500L)
                 }
             }
         }
@@ -482,7 +480,7 @@ class MainActivity : AppCompatActivity() {
                 val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 val text = String.format(Locale.US, "%.6f, %.6f", lat, lng)
                 cm.setPrimaryClip(ClipData.newPlainText("coords", text))
-                Snackbar.make(binding.root, "已复制坐标", Snackbar.LENGTH_SHORT).show()
+                Snackbar.make(binding.root, getString(R.string.coordinates_copied), Snackbar.LENGTH_SHORT).show()
             }
         }
 
@@ -491,7 +489,7 @@ class MainActivity : AppCompatActivity() {
             if (CoordinateConverter.isValidCoordinate(lat, lng)) {
                 FavoritesDialog.promptAddFavorite(this, lat, lng, getSelectedCoordSystem()) {
                     renderFavoriteChips()
-                    companion.setState(StatusCompanion.State.SUCCESS, "已收藏地点", autoRevertMs = 2500L)
+                    companion.setState(StatusCompanion.State.SUCCESS, getString(R.string.favorite_added), autoRevertMs = 2500L)
                 }
             } else {
                 Snackbar.make(binding.root, R.string.msg_invalid_coords, Snackbar.LENGTH_SHORT).show()
@@ -618,7 +616,7 @@ class MainActivity : AppCompatActivity() {
 
             markUnsaved()
             updateRoutePreview()
-            Snackbar.make(binding.root, "已交换起点和终点", Snackbar.LENGTH_SHORT).show()
+            Snackbar.make(binding.root, getString(R.string.route_swapped), Snackbar.LENGTH_SHORT).show()
         }
 
         binding.btnRouteEndUseCurrent.setOnClickListener {
@@ -694,7 +692,7 @@ class MainActivity : AppCompatActivity() {
                 currentRouteStartTimeMs = newWallMs
                 currentRouteStartElapsedMs = newElapsedMs
                 lastSavedConfig = updated
-                companion.setState(StatusCompanion.State.SUCCESS, "已回到起点", autoRevertMs = 2500L)
+                companion.setState(StatusCompanion.State.SUCCESS, getString(R.string.route_restarted), autoRevertMs = 2500L)
                 Snackbar.make(binding.root, R.string.msg_route_reset, Snackbar.LENGTH_SHORT).show()
                 updateRoutePreview()
             } else {
@@ -714,7 +712,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         binding.btnSelectApps.setOnClickListener {
-            companion.setState(StatusCompanion.State.CODING, "正在读取应用列表...", autoRevertMs = 2500L)
+            companion.setState(StatusCompanion.State.CODING, getString(R.string.apps_loading), autoRevertMs = 2500L)
             AppPickerDialog.show(
                 activity = this,
                 initialSelection = selectedPackages
@@ -725,14 +723,14 @@ class MainActivity : AppCompatActivity() {
                 renderSelectedAppChips()
                 updateScopeBadge()
                 markUnsaved()
-                companion.setState(StatusCompanion.State.SUCCESS, "应用范围已更新", autoRevertMs = 2500L)
+                companion.setState(StatusCompanion.State.SUCCESS, getString(R.string.scope_updated), autoRevertMs = 2500L)
             }
         }
 
         binding.tvToggleManualPackages.setOnClickListener {
             val visible = binding.tilTargetPackages.visibility == View.VISIBLE
             binding.tilTargetPackages.visibility = if (visible) View.GONE else View.VISIBLE
-            binding.tvToggleManualPackages.text = if (visible) "▸ 手动输入包名" else "▾ 收起包名输入"
+            binding.tvToggleManualPackages.text = if (visible) getString(R.string.manual_show) else getString(R.string.manual_hide)
         }
 
         binding.etTargetPackages.addTextChangedListener(object : TextWatcher {
@@ -754,7 +752,7 @@ class MainActivity : AppCompatActivity() {
                     if (blocked.isNotEmpty()) {
                         Snackbar.make(
                             binding.root,
-                            "已自动排除受合规保护限制的应用（${blocked.size} 个）",
+                            getString(R.string.restricted_count, blocked.size),
                             Snackbar.LENGTH_SHORT
                         ).show()
                     }
@@ -789,7 +787,7 @@ class MainActivity : AppCompatActivity() {
     private fun markUnsaved() {
         hasUnsavedChanges = true
         binding.btnSaveConfig.setBackgroundResource(R.drawable.bg_btn_unsaved_gradient)
-        binding.btnSaveConfig.text = "有改动 · 点击保存"
+        binding.btnSaveConfig.text = getString(R.string.save_dirty)
     }
 
     private fun markSaved() {
@@ -802,15 +800,15 @@ class MainActivity : AppCompatActivity() {
         val enabled = binding.switchEnableMock.isChecked
         val route = binding.switchEnableRoute.isChecked
         if (!enabled) {
-            binding.tvCurrentModeBadge.text = "已关闭"
+            binding.tvCurrentModeBadge.text = getString(R.string.mode_off)
             binding.tvCurrentModeBadge.setBackgroundResource(R.drawable.bg_glass_pill)
             binding.tvCurrentModeBadge.setTextColor(ContextCompat.getColor(this, R.color.text_muted))
         } else if (route) {
-            binding.tvCurrentModeBadge.text = "轨迹仿真中"
+            binding.tvCurrentModeBadge.text = getString(R.string.mode_route)
             binding.tvCurrentModeBadge.setBackgroundResource(R.drawable.bg_glass_pill_sakura)
             binding.tvCurrentModeBadge.setTextColor(ContextCompat.getColor(this, R.color.sakura_deep))
         } else {
-            binding.tvCurrentModeBadge.text = "定点模式"
+            binding.tvCurrentModeBadge.text = getString(R.string.mode_point)
             binding.tvCurrentModeBadge.setBackgroundResource(R.drawable.bg_glass_pill)
             binding.tvCurrentModeBadge.setTextColor(ContextCompat.getColor(this, R.color.sky_deep))
         }
@@ -818,18 +816,18 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateScopeBadge() {
         if (getSelectedWorkMode() == WorkMode.STANDALONE) {
-            binding.tvScopeBadge.text = "独立全局调试"
+            binding.tvScopeBadge.text = getString(R.string.scope_standalone)
             binding.tvScopeBadge.setBackgroundResource(R.drawable.bg_glass_pill)
             binding.tvScopeBadge.setTextColor(ContextCompat.getColor(this, R.color.sky_dark))
             return
         }
         if (binding.switchGlobalMode.isChecked) {
-            binding.tvScopeBadge.text = "全部应用"
+            binding.tvScopeBadge.text = getString(R.string.scope_all)
             binding.tvScopeBadge.setBackgroundResource(R.drawable.bg_glass_pill)
             binding.tvScopeBadge.setTextColor(ContextCompat.getColor(this, R.color.sky_dark))
         } else {
             val count = selectedPackages.size
-            binding.tvScopeBadge.text = "已选 $count 个应用"
+            binding.tvScopeBadge.text = getString(R.string.scope_count, count)
             binding.tvScopeBadge.setBackgroundResource(R.drawable.bg_glass_pill)
             binding.tvScopeBadge.setTextColor(ContextCompat.getColor(this, R.color.sky_deep))
         }
@@ -862,7 +860,7 @@ class MainActivity : AppCompatActivity() {
         binding.etLongitude.setText(String.format(Locale.US, "%.6f", fav.lng))
         markUnsaved()
         updateWgsPreview()
-        companion.setState(StatusCompanion.State.SUCCESS, "已填入：${fav.name}", autoRevertMs = 2500L)
+        companion.setState(StatusCompanion.State.SUCCESS, getString(R.string.favorite_applied, fav.name), autoRevertMs = 2500L)
     }
 
     private fun applyFavoriteAsStart(fav: FavoriteLocationStore.FavoriteLocation) {
@@ -1001,10 +999,10 @@ class MainActivity : AppCompatActivity() {
             !CoordinateConverter.isValidCoordinate(eLat, eLng)
         ) {
             binding.progressRoute.progress = 0
-            binding.tvRouteProgressPercent.text = "进度 0%"
+            binding.tvRouteProgressPercent.text = getString(R.string.progress_zero)
             binding.tvRouteDistanceEta.text = "-- km / --"
             binding.tvRouteBearingSpeed.text = "--° / -- km/h"
-            binding.tvRouteCurrentCoord.text = "当前位置: --, --"
+            binding.tvRouteCurrentCoord.text = getString(R.string.position_empty)
             return
         }
 
@@ -1044,9 +1042,9 @@ class MainActivity : AppCompatActivity() {
         binding.progressRoute.progress = progressPercent.toInt()
         val onceArrived = (loopMode == RouteLoopMode.ONCE && totalSec > 0.0 && elapsedSec >= totalSec)
         binding.tvRouteProgressPercent.text = if (onceArrived) {
-            "进度 100% · 已到达终点"
+            getString(R.string.route_arrived)
         } else {
-            String.format(Locale.ROOT, "进度 %.0f%%", progressPercent)
+            String.format(Locale.ROOT, getString(R.string.route_progress), progressPercent)
         }
 
         val remSec = when {
@@ -1071,7 +1069,7 @@ class MainActivity : AppCompatActivity() {
 
         binding.tvRouteCurrentCoord.text = String.format(
             Locale.US,
-            "当前位置: %.6f, %.6f",
+            getString(R.string.position_live),
             routeResult.lat,
             routeResult.lng
         )
@@ -1080,14 +1078,14 @@ class MainActivity : AppCompatActivity() {
     private fun getCardinalDirection(bearing: Float): String {
         val b = ((bearing % 360) + 360) % 360
         return when {
-            b >= 337.5 || b < 22.5 -> "正北"
-            b < 67.5 -> "东北"
-            b < 112.5 -> "正东"
-            b < 157.5 -> "东南"
-            b < 202.5 -> "正南"
-            b < 247.5 -> "西南"
-            b < 292.5 -> "正西"
-            else -> "西北"
+            b >= 337.5 || b < 22.5 -> getString(R.string.north)
+            b < 67.5 -> getString(R.string.north_east)
+            b < 112.5 -> getString(R.string.east)
+            b < 157.5 -> getString(R.string.south_east)
+            b < 202.5 -> getString(R.string.south)
+            b < 247.5 -> getString(R.string.south_west)
+            b < 292.5 -> getString(R.string.west)
+            else -> getString(R.string.north_west)
         }
     }
 
@@ -1203,7 +1201,7 @@ class MainActivity : AppCompatActivity() {
             updateScopeBadge()
             Snackbar.make(
                 binding.root,
-                "已自动排除受合规保护限制的应用（${blockedPkgs.size} 个）",
+                getString(R.string.restricted_count, blockedPkgs.size),
                 Snackbar.LENGTH_LONG
             ).show()
         }
@@ -1298,7 +1296,7 @@ class MainActivity : AppCompatActivity() {
             Snackbar.make(
                 binding.root,
                 if (workMode == WorkMode.LSPOSED) {
-                    "LSPosed 模块未激活：请先在 LSPosed 启用本模块，或切回「独立模式」直接运行"
+                    getString(R.string.module_missing)
                 } else {
                     getString(R.string.msg_save_fail)
                 },
@@ -1327,7 +1325,7 @@ class MainActivity : AppCompatActivity() {
             pendingStandaloneStart = false
             uiHandler.postDelayed({ if (!isFinishing && !isDestroyed) refreshStatusBadge() }, 300L)
             if (showFeedback) {
-                companion.setState(StatusCompanion.State.SUCCESS, "独立模式已启动", autoRevertMs = 2800L)
+                companion.setState(StatusCompanion.State.SUCCESS, getString(R.string.standalone_started), autoRevertMs = 2800L)
                 Snackbar.make(binding.root, successMsg, Snackbar.LENGTH_LONG).show()
             }
             true
@@ -1335,7 +1333,7 @@ class MainActivity : AppCompatActivity() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && t is ForegroundServiceStartNotAllowedException) {
                 pendingStandaloneStart = true
             } else {
-                Snackbar.make(binding.root, "启动独立模式失败，请回到前台重试", Snackbar.LENGTH_LONG).show()
+                Snackbar.make(binding.root, getString(R.string.standalone_failed), Snackbar.LENGTH_LONG).show()
             }
             false
         }
@@ -1347,14 +1345,14 @@ class MainActivity : AppCompatActivity() {
             StandaloneLocationService.stop(this)
             refreshStatusBadge()
             if (showFeedback) {
-                companion.setState(StatusCompanion.State.SUCCESS, "已保存生效", autoRevertMs = 2800L)
+                companion.setState(StatusCompanion.State.SUCCESS, getString(R.string.changes_applied), autoRevertMs = 2800L)
                 Snackbar.make(binding.root, R.string.msg_save_success, Snackbar.LENGTH_LONG).show()
             }
             return
         }
 
         if (RootShellHelper.hasMockLocationPermission(this)) {
-            startStandaloneServiceSafely(showFeedback, "独立模式已启动，正在推送测试位置")
+            startStandaloneServiceSafely(showFeedback, getString(R.string.standalone_pushing))
             return
         }
 
@@ -1370,7 +1368,7 @@ class MainActivity : AppCompatActivity() {
                     return@post
                 }
                 if (granted) {
-                    startStandaloneServiceSafely(showFeedback, "已通过 Root 自动授权并启动独立模式")
+                    startStandaloneServiceSafely(showFeedback, getString(R.string.root_granted))
                 } else {
                     refreshStatusBadge()
                     showMockPermissionGuideSnackbar()
@@ -1382,9 +1380,9 @@ class MainActivity : AppCompatActivity() {
     private fun showMockPermissionGuideSnackbar() {
         Snackbar.make(
             binding.root,
-            "未获取模拟位置授权：请在「开发者选项 → 选择模拟位置信息应用」中选择晨雾罗盘",
+            getString(R.string.mock_guide),
             Snackbar.LENGTH_LONG
-        ).setAction("去设置") {
+        ).setAction(getString(R.string.open_settings)) {
             try {
                 startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
             } catch (_: Throwable) {
@@ -1406,16 +1404,16 @@ class MainActivity : AppCompatActivity() {
         }
         if (pendingStandaloneStart && saved.workMode == WorkMode.STANDALONE && saved.enabled) {
             if (RootShellHelper.hasMockLocationPermission(this)) {
-                startStandaloneServiceSafely(showFeedback = true, "独立模式已恢复启动")
+                startStandaloneServiceSafely(showFeedback = true, getString(R.string.standalone_resumed))
             } else {
                 pendingStandaloneStart = false
             }
         } else if (saved.workMode == WorkMode.STANDALONE && saved.enabled && !StandaloneLocationService.isRunning) {
             Snackbar.make(
                 binding.root,
-                "配置已开启，但独立定位服务当前未运行",
+                getString(R.string.service_idle),
                 Snackbar.LENGTH_LONG
-            ).setAction("立即启动") {
+            ).setAction(getString(R.string.start_now)) {
                 applyWorkModeRuntime(saved, showFeedback = true)
             }.show()
         }

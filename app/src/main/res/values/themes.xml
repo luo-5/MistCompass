@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.MistCompass" parent="Theme.Material3.Light.NoActionBar">
+    <bool name="light_system_bars">true</bool>
+    <style name="Theme.MistCompass" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="colorPrimary">@color/sky_deep</item>
         <item name="colorOnPrimary">@color/text_on_primary</item>
         <item name="colorPrimaryContainer">@color/sky_soft_bg</item>
@@ -15,14 +16,15 @@
         <item name="colorOnSurfaceVariant">@color/text_secondary</item>
         <item name="colorSurfaceContainer">@color/glass_card_bg_solid</item>
         <item name="colorSurfaceContainerHighest">@color/sky_soft_bg</item>
-        <item name="colorOutline">@color/sky_border</item>
+        <item name="colorOutline">@color/text_muted</item>
         <item name="colorOutlineVariant">@color/sky_track_bg</item>
 
-        <!-- 晴空浅色磨砂状态栏与导航栏：高对比深色图标 -->
+        <item name="android:windowBackground">@color/glass_card_bg_solid</item>
+        <item name="android:textColorHint">@color/text_muted</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
-        <item name="android:windowLightStatusBar">true</item>
-        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:windowLightStatusBar">@bool/light_system_bars</item>
+        <item name="android:windowLightNavigationBar">@bool/light_system_bars</item>
 
         <item name="bottomSheetDialogTheme">@style/Theme.MistCompass.BottomSheetDialog</item>
     </style>
