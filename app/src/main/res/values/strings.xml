@@ -270,4 +270,25 @@
     <string name="language_zh">简体中文</string>
     <string name="language_en">English</string>
     <string name="map_language">zh</string>
+
+    <string name="diag_title">状态自检</string>
+    <string name="diag_checking">正在读取运行状态…</string>
+    <string name="diag_refresh">刷新并查询</string>
+    <string name="diag_hint">搜索已安装应用，或输入完整包名</string>
+    <string name="diag_yes">是</string>
+    <string name="diag_no">否</string>
+    <string name="diag_summary">已保存模式　%1$s\n位置模拟开启　%2$s\nmock_location 已授权　%3$s\nLSPosed 系统框架已响应　%4$s\nXSharedPreferences 可读且版本一致　%5$s\n独立服务运行中　%6$s</string>
+    <string name="diag_unknown">未能核实已安装应用与 UID，请检查包名。</string>
+    <string name="diag_restricted">应用或同一 UID 的应用在合规排除清单中。增强模式始终放行真实位置。</string>
+    <string name="diag_self">模块自身或共享其 UID，增强模式放行真实位置。</string>
+    <string name="diag_core">系统核心 UID（appId 小于 10000），增强模式放行真实位置。</string>
+    <string name="diag_off">已关闭模拟，放行真实位置。</string>
+    <string name="diag_permission">未检测到模拟位置授权。</string>
+    <string name="diag_stopped">独立服务未运行。</string>
+    <string name="diag_module">已在目标范围，系统框架尚未响应，无法确认运行状态。</string>
+    <string name="diag_prefs">已在目标范围，尚未读到对应版本的共享配置。</string>
+    <string name="diag_standalone">已纳入独立模式全局调试范围。</string>
+    <string name="diag_global">已纳入增强模式全局范围。</string>
+    <string name="diag_selected">应用或同一 UID 的应用已纳入增强模式按应用范围。</string>
+    <string name="diag_outside">未在目标范围，放行真实位置。</string>
 </resources>

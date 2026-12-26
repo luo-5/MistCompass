@@ -1,0 +1,118 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 luo-5
+package io.github.luo5.mistcompass.ui
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import android.widget.ArrayAdapter
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import io.github.luo5.mistcompass.R
+import io.github.luo5.mistcompass.config.ConfigManager
+import io.github.luo5.mistcompass.config.EffectiveScopeEvaluator
+import io.github.luo5.mistcompass.config.EffectiveScopeEvaluator.Reason
+import io.github.luo5.mistcompass.databinding.ActivityDiagnosticsBinding
+import io.github.luo5.mistcompass.service.StandaloneLocationService
+import io.github.luo5.mistcompass.util.RootShellHelper
+import java.util.concurrent.Executors
+
+class DiagnosticsActivity : AppCompatActivity() {
+    private lateinit var binding: ActivityDiagnosticsBinding
+    private val worker = Executors.newSingleThreadExecutor()
+    private var revision = 0
+
+    private data class Entry(val label: String, val pkg: String) {
+        override fun toString() = "$label · $pkg"
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        binding = ActivityDiagnosticsBinding.inflate(layoutInflater)
+        setContentView(binding.root)
+        ViewCompat.setOnApplyWindowInsetsListener(binding.root) { view, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            insets
+        }
+        binding.back.setOnClickListener { finish() }
+        binding.check.setOnClickListener { refresh() }
+        binding.target.setOnItemClickListener { parent, _, index, _ ->
+            binding.target.setText((parent.getItemAtPosition(index) as Entry).pkg, false)
+            refresh()
+        }
+        worker.execute {
+            val apps = runCatching {
+                packageManager.getInstalledApplications(0).map {
+                    Entry(it.loadLabel(packageManager).toString(), it.packageName)
+                }.sortedBy { it.label }
+            }.getOrDefault(emptyList())
+            runOnUiThread {
+                if (!isDestroyed && !isFinishing) {
+                    binding.target.setAdapter(ArrayAdapter(this, android.R.layout.simple_dropdown_item_1line, apps))
+                }
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refresh()
+    }
+
+    private fun refresh() {
+        val request = ++revision
+        val pkg = binding.target.text.toString().trim()
+        binding.result.text = ""
+        binding.status.setText(R.string.diag_checking)
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                if (request != revision || isDestroyed || isFinishing) return
+                render(pkg, resultCode == ConfigManager.PROBE_ACTIVE, resultData?.toLongOrNull())
+            }
+        }
+        sendOrderedBroadcast(Intent(ConfigManager.ACTION_CHECK).setPackage("android"), null,
+            receiver, null, 0, null, null)
+    }
+
+    private fun render(pkg: String, active: Boolean, version: Long?) {
+        val cfg = ConfigManager.AppConfigStore.load(this)
+        val state = EffectiveScopeEvaluator.Runtime(
+            RootShellHelper.hasMockLocationPermission(this), StandaloneLocationService.isRunning,
+            active, active && version != null && version == cfg.configVersion && version > 0
+        )
+        fun flag(value: Boolean) = getString(if (value) R.string.diag_yes else R.string.diag_no)
+        val standalone = cfg.workMode == ConfigManager.WorkMode.STANDALONE
+        binding.status.text = getString(R.string.diag_summary,
+            getString(if (standalone) R.string.mode_standalone else R.string.mode_lsposed),
+            flag(cfg.enabled), flag(state.mockAllowed), flag(active), flag(state.configReadable), flag(state.running))
+        if (pkg.isEmpty()) return
+        val uid = runCatching { packageManager.getApplicationInfo(pkg, 0).uid }.getOrNull()
+        val packages = uid?.let { runCatching { packageManager.getPackagesForUid(it)?.toSet() }.getOrNull() }
+        val reason = EffectiveScopeEvaluator.evaluate(cfg, pkg, uid, state, packages.orEmpty())
+        val message = when (reason) {
+            Reason.UNKNOWN -> R.string.diag_unknown
+            Reason.RESTRICTED -> R.string.diag_restricted
+            Reason.SELF -> R.string.diag_self
+            Reason.CORE -> R.string.diag_core
+            Reason.DISABLED -> R.string.diag_off
+            Reason.PERMISSION -> R.string.diag_permission
+            Reason.STOPPED -> R.string.diag_stopped
+            Reason.MODULE_UNCONFIRMED -> R.string.diag_module
+            Reason.CONFIG_UNAVAILABLE -> R.string.diag_prefs
+            Reason.STANDALONE -> R.string.diag_standalone
+            Reason.GLOBAL -> R.string.diag_global
+            Reason.SELECTED -> R.string.diag_selected
+            Reason.OUTSIDE -> R.string.diag_outside
+        }
+        binding.result.text = listOfNotNull(pkg, getString(message),
+            if (standalone) getString(R.string.notice_standalone_apps_scope) else null).joinToString("\n\n")
+    }
+
+    override fun onDestroy() {
+        worker.shutdownNow()
+        super.onDestroy()
+    }
+}

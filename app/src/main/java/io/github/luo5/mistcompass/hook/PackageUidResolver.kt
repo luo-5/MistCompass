@@ -45,6 +45,18 @@ object PackageUidResolver {
     }
 
     fun initFromSystemServer(classLoader: ClassLoader?) {
+        resolveSystemContext(classLoader)
+        SafeReflection.safeRun("ScopeProbe.init") {
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                SafeReflection.safeRun("ScopeProbe.install") {
+                    if (cachedContext == null) resolveSystemContext(classLoader)
+                    cachedContext?.let { ScopeProbe.install(it) }
+                }
+            }
+        }
+    }
+
+    private fun resolveSystemContext(classLoader: ClassLoader?) {
         SafeReflection.safeRun("PackageUidResolver.initFromSystemServer") {
             val activityThreadClass = SafeReflection.findClassOrNull(
                 "android.app.ActivityThread",

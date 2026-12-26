@@ -63,6 +63,9 @@ class AboutActivity : AppCompatActivity() {
             AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(tags))
         }
 
+        binding.diagnostics.setOnClickListener {
+            startActivity(Intent(this, DiagnosticsActivity::class.java))
+        }
         binding.btnAboutBack.setOnClickListener { finish() }
         binding.tvAboutVersion.text = getString(R.string.about_version, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE)
         binding.tvAboutRepo.paintFlags = binding.tvAboutRepo.paintFlags or Paint.UNDERLINE_TEXT_FLAG

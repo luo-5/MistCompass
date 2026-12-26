@@ -64,6 +64,11 @@
             android:label="@string/title_map_picker" />
 
         <activity
+            android:name=".ui.DiagnosticsActivity"
+            android:exported="false"
+            android:label="@string/diag_title" />
+
+        <activity
             android:name=".ui.AboutActivity"
             android:exported="false"
             android:label="@string/cd_about_button" />

@@ -20,6 +20,8 @@ import java.io.File
 object ConfigManager {
 
     const val MODULE_PACKAGE_NAME = "io.github.luo5.mistcompass"
+    const val ACTION_CHECK = "$MODULE_PACKAGE_NAME.action.CHECK_STATUS"
+    const val PROBE_ACTIVE = 1
     const val PREFS_NAME = "mistcompass_location_config"
 
     // 默认坐标：北京天安门（GCJ-02）
@@ -378,6 +380,11 @@ object ConfigManager {
 
         @Volatile
         private var loggedMissingPrefs: Boolean = false
+
+        fun readableVersion(): Long? {
+            val prefs = XSharedPreferences(MODULE_PACKAGE_NAME, PREFS_NAME)
+            return safeGetLong(prefs, KEY_CONFIG_VERSION, 0L).takeIf { it > 0L }
+        }
 
         fun getConfig(): MockConfig {
             val now = SystemClock.elapsedRealtime()
