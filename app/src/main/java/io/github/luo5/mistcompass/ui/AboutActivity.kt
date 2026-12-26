@@ -45,6 +45,9 @@ class AboutActivity : AppCompatActivity() {
             insets
         }
 
+        binding.diagnostics.setOnClickListener {
+            startActivity(Intent(this, DiagnosticsActivity::class.java))
+        }
         binding.btnAboutBack.setOnClickListener { finish() }
         binding.tvAboutVersion.text = "版本 v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
         binding.tvAboutRepo.paintFlags = binding.tvAboutRepo.paintFlags or Paint.UNDERLINE_TEXT_FLAG
