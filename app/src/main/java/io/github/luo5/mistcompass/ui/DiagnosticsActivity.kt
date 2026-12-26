@@ -2,6 +2,8 @@
 // Copyright (C) 2026 luo-5
 package io.github.luo5.mistcompass.ui
 
+import io.github.luo5.mistcompass.util.NmeaGenerator
+import io.github.luo5.mistcompass.util.MockLocationFactory
 import android.content.ClipboardManager
 import android.content.ClipData
 import android.os.Build
@@ -71,6 +73,17 @@ class DiagnosticsActivity : AppCompatActivity() {
         binding.back.setOnClickListener { finish() }
         binding.check.setOnClickListener { refresh() }
         pendingExport = savedInstanceState?.getString("report")
+        binding.copyNmea.setOnClickListener {
+            val text = sentences ?: return@setOnClickListener
+            val clip = ClipData.newPlainText(getString(R.string.sky_title), text)
+            if (Build.VERSION.SDK_INT >= 33) {
+                clip.description.extras = android.os.PersistableBundle().apply {
+                    putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, true)
+                }
+            }
+            getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
+            Snackbar.make(binding.root, R.string.sky_copied, Snackbar.LENGTH_SHORT).show()
+        }
         binding.reportCopy.setOnClickListener {
             val text = report ?: return@setOnClickListener
             getSystemService(ClipboardManager::class.java).setPrimaryClip(
@@ -102,7 +115,46 @@ class DiagnosticsActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        binding.root.post(preview)
         refresh()
+    }
+
+    private var sentences: String? = null
+    private var previewRevision = 0
+
+    private val preview = object : Runnable {
+        override fun run() {
+            val request = previewRevision
+            worker.execute {
+                val frame = runCatching {
+                    val config = ConfigManager.AppConfigStore.loadPrivate(applicationContext)
+                    if (config.fuzzyMode.isNotEmpty()) return@runCatching null
+                    val utc = System.currentTimeMillis()
+                    val now = SystemClock.elapsedRealtime()
+                    val active = config.enabled && !AutoStop.expired(config, utc, now)
+                    val seconds = if (active) MockLocationFactory.computeElapsedRouteSeconds(config, utc, now)
+                        else config.routeOffsetMs / 1000.0
+                    val sample = MockLocationFactory.computeSample("gps", config, seconds, nowElapsedMs = now)
+                    // Keep the constellation stable across samples, independent of provider jitter.
+                    NmeaGenerator.generate(sample.copy(satellites = 12), utc)
+                }.getOrNull()
+                runOnUiThread {
+                    if (isDestroyed || request != previewRevision) return@runOnUiThread
+                    val satellites = frame?.satellites.orEmpty()
+                    binding.sky.satellites = satellites
+                    sentences = frame?.sentences?.joinToString("\r\n", postfix = "\r\n")
+                    binding.nmea.text = sentences ?: getString(R.string.sky_unavailable)
+                    binding.copyNmea.isEnabled = sentences != null
+                    binding.root.postDelayed(this, 1000L)
+                }
+            }
+        }
+    }
+
+    override fun onPause() {
+        previewRevision++
+        binding.root.removeCallbacks(preview)
+        super.onPause()
     }
 
     private fun refresh() {

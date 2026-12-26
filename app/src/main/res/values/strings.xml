@@ -439,4 +439,13 @@
     <string name="recorder_title">轨迹录制</string>
     <string name="recorder_running">正在本机录制真实轨迹</string>
     <string name="recorder_failed">无法开始录制，请检查模拟状态、定位与通知权限</string>
+
+    <string name="sky_title">模拟卫星天空图</string>
+    <string name="sky_intro">根据保存的模拟点或轨迹生成，不读取真实卫星。数字表示 PRN，外圈弧长表示信噪比（0–50）。NMEA 包含模拟坐标，不会写入脱敏报告。</string>
+    <string name="sky_unavailable">隐私模糊模式下不预览坐标报文</string>
+    <string name="sky_copy">复制 NMEA 调试报文</string>
+    <string name="sky_copied">已复制模拟报文</string>
+
+    <string name="sky_summary">模拟卫星 %1$d 颗</string>
+    <string name="sky_satellite">PRN %1$d，仰角 %2$d°，方位角 %3$d°，信噪比 %4$d</string>
 </resources>

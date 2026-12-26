@@ -429,4 +429,13 @@
     <string name="recorder_title">Track recording</string>
     <string name="recorder_running">Recording a real track on this device</string>
     <string name="recorder_failed">Unable to record. Check simulation, location and notifications.</string>
+
+    <string name="sky_title">Simulated satellite sky</string>
+    <string name="sky_intro">Generated from the saved point or route without accessing real satellites. Numbers show PRNs and arcs show SNR (0–50). NMEA includes simulated coordinates and is excluded from the redacted report.</string>
+    <string name="sky_unavailable">Coordinate sentences are hidden in privacy offset mode</string>
+    <string name="sky_copy">Copy NMEA sentences</string>
+    <string name="sky_copied">Simulated sentences copied</string>
+
+    <string name="sky_summary">%1$d simulated satellites</string>
+    <string name="sky_satellite">PRN %1$d, elevation %2$d°, azimuth %3$d°, SNR %4$d</string>
 </resources>

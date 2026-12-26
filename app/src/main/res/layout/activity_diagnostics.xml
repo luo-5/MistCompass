@@ -112,5 +112,52 @@
 
         </LinearLayout>
 
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="12dp"
+            android:background="@drawable/bg_glass_card"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/sky_title"
+                android:textColor="@color/text_bright"
+                android:textStyle="bold"
+                android:textSize="16sp" />
+
+            <TextView
+                android:id="@+id/skyIntro"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:text="@string/sky_intro" android:textColor="@color/text_muted" />
+
+            <io.github.luo5.mistcompass.ui.SatelliteSkyView
+                android:id="@+id/sky"
+                android:layout_width="match_parent"
+                android:layout_height="288dp"
+                android:minHeight="48dp"
+                android:contentDescription="@string/sky_title" />
+
+            <TextView
+                android:id="@+id/nmea"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:textColor="@color/text_bright" android:fontFamily="monospace" android:textSize="13sp" android:saveEnabled="false" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/copyNmea"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:text="@string/sky_copy" />
+
+        </LinearLayout>
+
     </LinearLayout>
 </ScrollView>
