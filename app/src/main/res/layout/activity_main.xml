@@ -766,6 +766,69 @@
                                 tools:ignore="ContentDescription" />
                         </LinearLayout>
 
+                        <SeekBar
+                            android:id="@+id/routeSeek"
+                            android:layout_width="match_parent"
+                            android:layout_height="48dp"
+                            android:contentDescription="@string/route_seek"
+                            android:max="1000" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/routeRate"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/route_info" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/routePause"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/route_pause" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/routeDraw"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/route_draw" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/routeImport"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/route_import" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/routeExport"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/route_export" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/routeKml"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/route_export_kml" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/routePair"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/route_pair" />
+
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnResetRouteTimer"
                             style="@style/Widget.Material3.Button.TonalButton"

@@ -545,6 +545,84 @@
     requestAnimationFrame(render);
   }
 
+  // Keep the route in WGS-84 while the user switches between tile coordinate systems.
+  let route = null;
+  const maxWaypoints = 2000;
+
+  function publishRoute() {
+    if (window.AndroidBridge && window.AndroidBridge.onRouteChanged) {
+      window.AndroidBridge.onRouteChanged(route.map(point => point.join(',')).join('\n'));
+    }
+    scheduleRender();
+  }
+
+  window.startRouteDrawing = function(saved) {
+    route = [];
+    crosshair.hidden = true;
+    if (typeof saved === 'string' && saved.length <= 120000) {
+      for (const row of saved.split('\n', maxWaypoints)) {
+        const pair = row.split(',');
+        if (pair.length !== 2 || !pair.every(value => value.trim())) continue;
+        const [lat, lng] = pair.map(Number);
+        if (Math.abs(lat) <= 90 && Math.abs(lng) <= 180) route.push([lat, lng]);
+      }
+    }
+    publishRoute();
+  };
+
+  window.undoRoutePoint = function() {
+    if (!route) return;
+    route.pop();
+    publishRoute();
+  };
+
+  window.clearRoute = function() {
+    if (!route) return;
+    route.length = 0;
+    publishRoute();
+  };
+
+  function addRoutePoint(x, y) {
+    if (route.length >= maxWaypoints || !Number.isFinite(x) || !Number.isFinite(y)) return;
+    const [cx, cy] = latLngToWorldPx(centerLat, centerLng, zoom);
+    const [lat, lng] = worldPxToLatLng(cx + x - viewWidth / 2, cy + y - viewHeight / 2, zoom);
+    route.push(currentTileCrs() === 'GCJ02' ? gcj02ToWgs84(lat, lng) : [lat, lng]);
+    publishRoute();
+  }
+
+  function drawRoute(left, top, dark) {
+    const width = TILE_SIZE * Math.pow(2, zoom);
+    const gcj = currentTileCrs() === 'GCJ02';
+    let previous = viewWidth / 2;
+    const pixels = route.map(([lat, lng]) => {
+      const position = gcj ? wgs84ToGcj02(lat, lng) : [lat, lng];
+      const [x, y] = latLngToWorldPx(position[0], position[1], zoom);
+      // Draw the shorter segment across the date line.
+      const local = x - left;
+      previous = local + width * Math.round((previous - local) / width);
+      return [previous, y - top];
+    });
+    ctx.save();
+    ctx.beginPath();
+    pixels.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+    ctx.strokeStyle = dark ? '#5eead4' : '#0f766e';
+    ctx.lineWidth = 4;
+    ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = 'bold 11px sans-serif';
+    pixels.forEach(([x, y], i) => {
+      if (x < -20 || y < -20 || x > viewWidth + 20 || y > viewHeight + 20) return;
+      ctx.beginPath();
+      ctx.arc(x, y, i < 99 ? 12 : 17, 0, PI * 2);
+      ctx.fillStyle = dark ? '#99f6e4' : '#115e59';
+      ctx.fill();
+      ctx.fillStyle = dark ? '#062d2e' : '#ffffff';
+      ctx.fillText(String(i + 1), x, y);
+    });
+    ctx.restore();
+  }
+
   function render() {
     rafPending = false;
     if (viewWidth <= 0 || viewHeight <= 0) return;
@@ -599,6 +677,8 @@
     if (tileRetryPill) {
       tileRetryPill.hidden = (failedVisibleCount === 0);
     }
+
+    if (route && route.length) drawRoute(topLeftX, topLeftY, dark);
 
     // Draw route counterpart line and badge if active
     if (counterpart && Number.isFinite(counterpart.lat) && Number.isFinite(counterpart.lng)) {
@@ -870,7 +950,10 @@
       crosshair.classList.remove('dragging');
       if (!hadPinch && movedDistance < 6 && e && Number.isFinite(e.clientX)) {
         const rect = canvas.getBoundingClientRect();
-        centerOnCanvasOffset(e.clientX - rect.left, e.clientY - rect.top);
+        const x = e.clientX - rect.left;
+        const y = e.clientY - rect.top;
+        if (route) addRoutePoint(x, y);
+        else centerOnCanvasOffset(x, y);
       }
       hadPinch = false;
       pinchDist = 0;
@@ -891,7 +974,8 @@
 
   canvas.addEventListener('keydown', (e) => {
     const step = 64;
-    if (e.key === 'ArrowLeft') { e.preventDefault(); panByScreenDelta(step, 0); }
+    if (route && e.key === 'Enter') { e.preventDefault(); addRoutePoint(viewWidth / 2, viewHeight / 2); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); panByScreenDelta(step, 0); }
     else if (e.key === 'ArrowRight') { e.preventDefault(); panByScreenDelta(-step, 0); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); panByScreenDelta(0, step); }
     else if (e.key === 'ArrowDown') { e.preventDefault(); panByScreenDelta(0, -step); }

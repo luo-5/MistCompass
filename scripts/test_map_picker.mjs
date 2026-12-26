@@ -9,6 +9,9 @@ const scriptMatch = html.match(/<script>([\s\S]*?)<\/script>/);
 assert.ok(scriptMatch, 'Inline script tag must exist in map_picker.html');
 
 const fills = [];
+const routes = [];
+const markers = [];
+const strokes = [];
 const darkScheme = {
   matches: false,
   addEventListener(type, fn) { if (type === 'change') this.toggle = fn; }
@@ -26,8 +29,8 @@ function makeEl(id = '') {
     getContext() {
       return {
         setTransform() {}, fillRect() { fills.push(this.fillStyle); }, strokeRect() {}, beginPath() {},
-        moveTo() {}, lineTo() {}, stroke() {}, save() {}, restore() {},
-        setLineDash() {}, arc() {}, fill() {}, fillText() {}, drawImage() {}
+        moveTo() {}, lineTo() {}, stroke() { strokes.push(this.strokeStyle); }, save() {}, restore() {},
+        setLineDash() {}, arc() {}, fill() {}, fillText(text) { markers.push(text); }, drawImage() {}
       };
     },
     getBoundingClientRect() { return { width: 412, height: 915, left: 0, top: 0 }; },
@@ -84,6 +87,7 @@ const sandbox = {
     addEventListener() {},
     AndroidBridge: {
       onCenterChanged(lat, lng, crs) { notified.push({ lat, lng, crs }); },
+      onRouteChanged(encoded) { routes.push(encoded); },
       onZoomChanged() {}
     }
   }
@@ -152,5 +156,43 @@ assert.ok(imgSrcs.some((u) => u.includes('alt.example.com')), 'Custom cache must
 imgSrcs.length = 0;
 sandbox.window.setCustomTileTemplate('https://webrd0{s}.is.autonavi.example.com/{z}/{x}/{y}.png', 'GCJ02');
 assert.ok(imgSrcs.some((u) => /webrd0[1-4]\.is\.autonavi\.example\.com/.test(u)), 'Numeric host pattern should use 1..4');
+
+// 6. Route drawing is opt-in, preserves the center, and always sends WGS-84 points.
+const map = sandbox.window;
+function tap(x, y) {
+  const event = { pointerId: 1, clientX: x, clientY: y };
+  listeners.pointerdown[0](event);
+  listeners.pointerup[0](event);
+}
+tap(206, 457.5);
+assert.equal(routes.length, 0);
+map.startRouteDrawing('');
+assert.equal(elements.crosshair.hidden, true);
+assert.equal(routes.at(-1), '');
+const beforeTaps = notified.length;
+tap(206, 457.5);
+const first = routes.at(-1);
+const [lat, lng] = first.split(',').map(Number);
+assert.ok(Math.abs(lat - initWgs.lat) < 1e-5 && Math.abs(lng - initWgs.lng) < 1e-5);
+tap(256, 457.5);
+const two = routes.at(-1);
+assert.equal(two.split('\n').length, 2);
+assert.equal(notified.length, beforeTaps);
+assert.deepEqual(markers.slice(-2), ['1', '2']);
+assert.equal(strokes.at(-1), '#0f766e');
+darkScheme.matches = true;
+darkScheme.toggle();
+assert.equal(strokes.at(-1), '#5eead4');
+map.setTileLayer('osm');
+map.undoRoutePoint();
+assert.equal(routes.at(-1), first);
+map.clearRoute();
+assert.equal(routes.at(-1), '');
+map.startRouteDrawing(two + '\nNaN,0\n-95,0\n1,Infinity\n1,');
+assert.equal(routes.at(-1), two);
+map.startRouteDrawing(Array(2001).fill('0,0').join('\n'));
+tap(100, 300);
+assert.equal(routes.at(-1).split('\n').length, 2000);
+assert.equal(elements.attributionBadge.textContent, '© OpenStreetMap contributors (ODbL)');
 
 console.log('map_picker.mjs: ALL ASSERTIONS PASSED');

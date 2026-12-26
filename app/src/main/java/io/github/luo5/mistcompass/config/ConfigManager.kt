@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.os.SystemClock
 import io.github.luo5.mistcompass.util.CoordinateConverter
+import io.github.luo5.mistcompass.util.PolylineRouteEngine
 import io.github.luo5.mistcompass.util.LatLng
 import io.github.luo5.mistcompass.util.RouteLoopMode
 import io.github.luo5.mistcompass.util.SafeReflection
@@ -120,9 +121,19 @@ object ConfigManager {
         val routeLoopMode: RouteLoopMode = RouteLoopMode.PING_PONG,
         val routeStartTimeMs: Long = 0L,
         val routeStartElapsedMs: Long = 0L,
+        val routePath: String = "",
+        val routePaused: Boolean = false,
+        val routeRate: Float = 1f,
+        val routeOffsetMs: Long = 0L,
         val updatedAt: Long = 0L,
         val configVersion: Long = 0L
     ) {
+        val routeEngine by lazy {
+            PolylineRouteEngine(PolylineRouteEngine.decode(routePath).ifEmpty {
+                listOf(LatLng(routeStartWgsLat, routeStartWgsLng), LatLng(routeEndWgsLat, routeEndWgsLng))
+            })
+        }
+
         fun isCoordinateReady(): Boolean {
             return CoordinateConverter.isValidCoordinate(wgs84Lat, wgs84Lng)
         }
@@ -201,6 +212,10 @@ object ConfigManager {
             stopMinutes = config.stopMinutes.coerceIn(0L, AutoStop.MAX_MINUTES),
             stopAtElapsed = if (config.enabled && config.stopMinutes > 0) config.stopAtElapsed.coerceAtLeast(0) else 0,
             stopAtWall = if (config.enabled && config.stopMinutes > 0) config.stopAtWall.coerceAtLeast(0) else 0,
+            routePath = Playback.clean(config.routePath),
+            routePaused = config.routePaused,
+            routeRate = Playback.rate(config.routeRate),
+            routeOffsetMs = config.routeOffsetMs.coerceIn(0L, Playback.MAX_OFFSET),
             targetPackages = allowedPackages,
             inputLat = inputLat,
             inputLng = inputLng,
@@ -380,6 +395,10 @@ object ConfigManager {
                 .putString(KEY_ROUTE_LOOP_MODE, normalized.routeLoopMode.name)
                 .putLong(KEY_ROUTE_START_TIME_MS, normalized.routeStartTimeMs)
                 .putLong(KEY_ROUTE_START_ELAPSED_MS, normalized.routeStartElapsedMs)
+                .putString("route_path", normalized.routePath)
+                .putBoolean("route_paused", normalized.routePaused)
+                .putFloat("route_rate", normalized.routeRate)
+                .putLong("route_offset_ms", normalized.routeOffsetMs)
                 .putLong(KEY_UPDATED_AT, normalized.updatedAt)
                 .putLong(KEY_CONFIG_VERSION, normalized.configVersion)
                 .commit()
@@ -647,6 +666,10 @@ object ConfigManager {
             routeLoopMode = routeLoopMode,
             routeStartTimeMs = routeStartTimeMs,
             routeStartElapsedMs = routeStartElapsedMs,
+            routePath = Playback.clean(safeGetString(prefs, "route_path", "").orEmpty()),
+            routePaused = safeGetBoolean(prefs, "route_paused", false),
+            routeRate = Playback.rate(safeGetFloat(prefs, "route_rate", 1f)),
+            routeOffsetMs = safeGetLong(prefs, "route_offset_ms", 0L).coerceIn(0L, Playback.MAX_OFFSET),
             updatedAt = safeGetLong(prefs, KEY_UPDATED_AT, 0L),
             configVersion = safeGetLong(prefs, KEY_CONFIG_VERSION, 0L)
         )

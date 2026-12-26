@@ -9,6 +9,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.view.View
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -63,6 +64,8 @@ class MapPickerActivity : AppCompatActivity() {
     private var counterpartCrs: CoordSystem = CoordSystem.GCJ02
     private var counterpartIsStart: Boolean = false
 
+    private val drawRoute by lazy { intent.getBooleanExtra(EXTRA_DRAW_ROUTE, false) }
+    private var routePoints = ""
     private var pageReady: Boolean = false
     private var currentTileLayer: String = "osm"
     private var restoredZoom: Int? = null
@@ -95,6 +98,7 @@ class MapPickerActivity : AppCompatActivity() {
         var initLng = if (pairedValid) extraLng else ConfigManager.DEFAULT_INPUT_LNG
 
         if (savedInstanceState != null) {
+            routePoints = savedInstanceState.getString(EXTRA_ROUTE_POINTS).orEmpty()
             val savedLat = savedInstanceState.getDouble(STATE_CENTER_LAT, Double.NaN)
             val savedLng = savedInstanceState.getDouble(STATE_CENTER_LNG, Double.NaN)
             if (CoordinateConverter.isValidCoordinate(savedLat, savedLng)) {
@@ -124,6 +128,7 @@ class MapPickerActivity : AppCompatActivity() {
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
+        if (drawRoute) outState.putString(EXTRA_ROUTE_POINTS, routePoints)
         val snap = trackedCoords
         val lat = if (requestedCoordSystem == CoordSystem.WGS84) snap.wgsLat else snap.gcjLat
         val lng = if (requestedCoordSystem == CoordSystem.WGS84) snap.wgsLng else snap.gcjLng
@@ -222,7 +227,9 @@ class MapPickerActivity : AppCompatActivity() {
                     binding.webViewMap.evaluateJavascript("if(window.setZoomFromAndroid){window.setZoomFromAndroid($z);}", null)
                 }
 
-                if (CoordinateConverter.isValidCoordinate(counterpartLat, counterpartLng)) {
+                if (drawRoute) {
+                    binding.webViewMap.evaluateJavascript("window.startRouteDrawing(${JSONObject.quote(routePoints)});", null)
+                } else if (CoordinateConverter.isValidCoordinate(counterpartLat, counterpartLng)) {
                     val cpScript = String.format(
                         Locale.US,
                         "window.setRouteCounterpart(%.8f, %.8f, %s, %b);",
@@ -279,7 +286,21 @@ class MapPickerActivity : AppCompatActivity() {
             Snackbar.make(binding.root, getString(R.string.map_copied), Snackbar.LENGTH_SHORT).show()
         }
 
+        if (drawRoute) {
+            binding.coordinateRow.visibility = View.GONE
+            binding.routeControls.visibility = View.VISIBLE
+            binding.btnConfirmMapPick.setText(R.string.map_route_apply)
+            binding.btnConfirmMapPick.isEnabled = false
+            binding.routeUndo.setOnClickListener { binding.webViewMap.evaluateJavascript("window.undoRoutePoint();", null) }
+            binding.routeClear.setOnClickListener { binding.webViewMap.evaluateJavascript("window.clearRoute();", null) }
+        }
+
         binding.btnConfirmMapPick.setOnClickListener {
+            if (drawRoute) {
+                setResult(RESULT_OK, Intent().putExtra(EXTRA_ROUTE_POINTS, routePoints))
+                finish()
+                return@setOnClickListener
+            }
             val snap = trackedCoords
             val outLat = if (requestedCoordSystem == CoordSystem.WGS84) snap.wgsLat else snap.gcjLat
             val outLng = if (requestedCoordSystem == CoordSystem.WGS84) snap.wgsLng else snap.gcjLng
@@ -462,6 +483,30 @@ class MapPickerActivity : AppCompatActivity() {
 
     inner class MapJsBridge {
         @JavascriptInterface
+        fun onRouteChanged(encoded: String) {
+            if (!drawRoute || encoded.length > 120_000) return
+            val rows = if (encoded.isEmpty()) emptyList() else encoded.split('\n', limit = 2001)
+            if (rows.size > 2000) return
+            val points = rows.map { row ->
+                val lat = row.substringBefore(',').toDoubleOrNull() ?: return
+                val lng = row.substringAfter(',', "").toDoubleOrNull() ?: return
+                if (!CoordinateConverter.isValidCoordinate(lat, lng)) return
+                lat to lng
+            }
+            val meters = points.zipWithNext { a, b ->
+                CoordinateConverter.haversineDistanceMeters(a.first, a.second, b.first, b.second)
+            }.sum()
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                routePoints = encoded
+                binding.routeProgress.text = getString(R.string.map_route_progress, points.size, meters / 1000.0)
+                binding.routeUndo.isEnabled = points.isNotEmpty()
+                binding.routeClear.isEnabled = points.isNotEmpty()
+                binding.btnConfirmMapPick.isEnabled = points.size >= 2
+            }
+        }
+
+        @JavascriptInterface
         fun onCenterChanged(lat: Double, lng: Double, coordSystem: String) {
             if (!CoordinateConverter.isValidCoordinate(lat, lng)) return
             updateTrackedCoords(lat, lng, coordSystem)
@@ -488,6 +533,8 @@ class MapPickerActivity : AppCompatActivity() {
         private const val STATE_TILE_LAYER = "state_tile_layer"
         private const val STATE_ZOOM = "state_zoom"
 
+        const val EXTRA_DRAW_ROUTE = "draw_route"
+        const val EXTRA_ROUTE_POINTS = "route_points"
         const val EXTRA_INITIAL_LAT = "extra_initial_lat"
         const val EXTRA_INITIAL_LNG = "extra_initial_lng"
         const val EXTRA_COORD_SYSTEM = "extra_coord_system"

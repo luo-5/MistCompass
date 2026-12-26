@@ -3,6 +3,7 @@
 package io.github.luo5.mistcompass.util
 
 import io.github.luo5.mistcompass.config.ConfigManager.MockConfig
+import io.github.luo5.mistcompass.config.Playback
 import java.util.concurrent.ThreadLocalRandom
 
 /**
@@ -37,15 +38,7 @@ object MockLocationFactory {
         val speed: Float
         val bearing: Float
         if (config.isRouteReady()) {
-            val pt = CoordinateConverter.interpolateRoutePosition(
-                config.routeStartWgsLat,
-                config.routeStartWgsLng,
-                config.routeEndWgsLat,
-                config.routeEndWgsLng,
-                config.routeSpeedMps,
-                elapsedRouteSeconds.coerceAtLeast(0.0),
-                config.routeLoopMode
-            )
+            val pt = config.routeEngine.sample(config.routeSpeedMps, elapsedRouteSeconds, config.routeLoopMode)
             val jittered = CoordinateConverter.applyRandomJitter(
                 pt.lat,
                 pt.lng,
@@ -53,7 +46,7 @@ object MockLocationFactory {
             )
             lat = jittered.lat
             lng = jittered.lng
-            speed = if (pt.speedMps > 0f) pt.speedMps * (0.95f + rng.nextFloat() * 0.10f) else 0.0f
+            speed = if (!config.routePaused && pt.speedMps > 0f) pt.speedMps * config.routeRate * (0.95f + rng.nextFloat() * 0.10f) else 0.0f
             bearing = pt.bearingDegrees
         } else {
             val jittered = CoordinateConverter.applyRandomJitter(
@@ -91,11 +84,7 @@ object MockLocationFactory {
         nowWallMs: Long,
         nowElapsedMs: Long
     ): Double {
-        return if (config.routeStartElapsedMs > 0L && nowElapsedMs >= config.routeStartElapsedMs) {
-            (nowElapsedMs - config.routeStartElapsedMs) / 1000.0
-        } else {
-            (nowWallMs - config.routeStartTimeMs).coerceAtLeast(0L) / 1000.0
-        }
+        return Playback.seconds(config, nowWallMs, nowElapsedMs)
     }
 
     fun coarseCoordText(lat: Double, lng: Double): String {

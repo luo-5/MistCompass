@@ -309,4 +309,20 @@
     <string name="invalid_parameters">海拔应为 −500 至 10000 米，间隔应为 500 至 5000 整数毫秒</string>
     <string name="reverse_hint">经度可能在前，可交换后填入</string>
     <string name="reverse_apply">交换填入</string>
+
+    <string name="map_route_apply">使用轨迹</string>
+    <string name="map_route_undo">撤销</string>
+    <string name="map_route_progress">点按地图添加航点\n%1$d/2000 · %2$.2f km</string>
+    <string name="route_draw">在地图上绘制轨迹</string>
+    <string name="route_import">导入 GPX 或 KML</string>
+    <string name="route_export">导出 GPX</string>
+    <string name="route_export_kml">导出 KML</string>
+    <string name="route_pair">仅保留起终点</string>
+    <string name="route_pause">暂停</string>
+    <string name="route_resume">继续</string>
+    <string name="route_seek">轨迹进度</string>
+    <string name="route_info">%1$d 个航点 · %2$s×</string>
+    <string name="route_error">请检查轨迹格式、坐标和大小（上限 2 MB、2000 点）</string>
+    <string name="document_saved">文件已保存</string>
+    <string name="document_error">无法读写此文档</string>
 </resources>

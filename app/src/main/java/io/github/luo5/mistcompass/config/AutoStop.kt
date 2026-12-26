@@ -4,7 +4,6 @@ package io.github.luo5.mistcompass.config
 
 import io.github.luo5.mistcompass.config.ConfigManager.MockConfig
 import io.github.luo5.mistcompass.config.ConfigManager.WorkMode
-import io.github.luo5.mistcompass.util.CoordinateConverter
 import io.github.luo5.mistcompass.util.RouteLoopMode
 
 object AutoStop {
@@ -35,16 +34,9 @@ object AutoStop {
         }
         if (!c.stopAfterRoute || !c.routeEnabled || c.routeLoopMode != RouteLoopMode.ONCE) return false
         if (!c.isRouteReady() || !c.routeSpeedMps.isFinite() || c.routeSpeedMps <= 0) return true
-        val distance = CoordinateConverter.haversineDistanceMeters(
-            c.routeStartWgsLat, c.routeStartWgsLng, c.routeEndWgsLat, c.routeEndWgsLng
-        )
-        val age = if (c.routeStartElapsedMs > 0) {
-            if (elapsed < c.routeStartElapsedMs) return true
-            elapsed - c.routeStartElapsedMs
-        } else {
-            if (wall < c.routeStartTimeMs) return true
-            wall - c.routeStartTimeMs
-        }
-        return distance < 0.05 || age / 1000.0 * c.routeSpeedMps >= distance
+        if (c.routeStartElapsedMs > 0 && elapsed < c.routeStartElapsedMs) return true
+        if (c.routeStartElapsedMs == 0L && wall < c.routeStartTimeMs) return true
+        return c.routeEngine.distanceMeters < 0.05 ||
+            Playback.seconds(c, wall, elapsed) >= c.routeEngine.durationSeconds(c.routeSpeedMps)
     }
 }

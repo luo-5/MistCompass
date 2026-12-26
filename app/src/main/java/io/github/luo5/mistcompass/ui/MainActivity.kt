@@ -28,6 +28,9 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.Lifecycle
 import io.github.luo5.mistcompass.R
+import io.github.luo5.mistcompass.config.Playback
+import io.github.luo5.mistcompass.util.GpxKmlCodec
+import io.github.luo5.mistcompass.util.PolylineRouteEngine
 import io.github.luo5.mistcompass.config.AutoStop
 import io.github.luo5.mistcompass.config.RecentLocationStore
 import io.github.luo5.mistcompass.config.ConfigManager
@@ -220,6 +223,12 @@ class MainActivity : AppCompatActivity() {
         outState.putInt(STATE_NAV_ID, binding.bottomNavigationView.selectedItemId)
         outState.putBoolean(STATE_UNSAVED, hasUnsavedChanges)
         if (hasUnsavedChanges) {
+            outState.putString("path", playback.routePath)
+            outState.putFloat("rate", playback.routeRate)
+            outState.putBoolean("paused", playback.routePaused)
+            outState.putLong("offset", playback.routeOffsetMs)
+            outState.putLong("wall", currentRouteStartTimeMs)
+            outState.putLong("elapsed", currentRouteStartElapsedMs)
             outState.putString(STATE_WORK_MODE, getSelectedWorkMode().name)
             outState.putBoolean(STATE_ENABLED, binding.switchEnableMock.isChecked)
             outState.putString(STATE_CRS, getSelectedCoordSystem().name)
@@ -255,6 +264,12 @@ class MainActivity : AppCompatActivity() {
             binding.bottomNavigationView.selectedItemId = navId
         }
         if (!state.getBoolean(STATE_UNSAVED, false)) return
+        playback = playback.copy(routePath = state.getString("path").orEmpty(),
+            routePaused = state.getBoolean("paused"), routeOffsetMs = state.getLong("offset"),
+            routeRate = state.getFloat("rate", 1f))
+        currentRouteStartTimeMs = state.getLong("wall")
+        currentRouteStartElapsedMs = state.getLong("elapsed")
+
         isProgrammaticUpdate = true
         val wm = try {
             WorkMode.valueOf(state.getString(STATE_WORK_MODE, WorkMode.STANDALONE.name))
@@ -598,7 +613,134 @@ class MainActivity : AppCompatActivity() {
         renderFavoriteChips()
     }
 
+    private var playback = MockConfig()
+    private var seeking = false
+
+    private fun acceptRoute(points: List<LatLng>) {
+        if (points.size !in 2..2000) {
+            Snackbar.make(binding.root, R.string.route_error, Snackbar.LENGTH_LONG).show()
+            return
+        }
+        isProgrammaticUpdate = true
+        fun field(p: LatLng) = convertToCurrentCrs(p.lat, p.lng, CoordSystem.WGS84)
+        val a = field(points.first())
+        val b = field(points.last())
+        binding.etRouteStartLat.setText(a.lat.toString())
+        binding.etRouteStartLng.setText(a.lng.toString())
+        binding.etRouteEndLat.setText(b.lat.toString())
+        binding.etRouteEndLng.setText(b.lng.toString())
+        binding.switchEnableRoute.isChecked = true
+        playback = playback.copy(routePath = PolylineRouteEngine.encode(points), routeOffsetMs = 0, routePaused = false)
+        currentRouteStartTimeMs = 0
+        currentRouteStartElapsedMs = 0
+        isProgrammaticUpdate = false
+        markUnsaved()
+        updateModeBadge()
+        updateRoutePreview()
+    }
+
+    private val routeMap = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        if (it.resultCode == RESULT_OK) acceptRoute(PolylineRouteEngine.decode(
+            it.data?.getStringExtra(MapPickerActivity.EXTRA_ROUTE_POINTS).orEmpty()
+        ))
+    }
+
+    private val routeOpen = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) bgExecutor.execute {
+            val points = runCatching { GpxKmlCodec.parse(Documents.read(this, uri, GpxKmlCodec.MAX_BYTES)) }
+            runOnUiThread { if (!isDestroyed) acceptRoute(points.getOrNull().orEmpty()) }
+        }
+    }
+
+    private fun draftPoints(): List<LatLng> {
+        if (playback.routePath.isNotEmpty()) return PolylineRouteEngine.decode(playback.routePath)
+        val points = listOf(
+            binding.etRouteStartLat to binding.etRouteStartLng,
+            binding.etRouteEndLat to binding.etRouteEndLng
+        )
+        return points.map { (x, y) ->
+            val lat = x.text.toString().toDoubleOrNull() ?: return emptyList()
+            val lng = y.text.toString().toDoubleOrNull() ?: return emptyList()
+            if (!CoordinateConverter.isValidCoordinate(lat, lng)) return emptyList()
+            if (getSelectedCoordSystem() == CoordSystem.WGS84) LatLng(lat, lng)
+            else CoordinateConverter.gcj02ToWgs84(lat, lng)
+        }
+    }
+
+    private fun exportRoute(kml: Boolean) = registerForActivityResult(
+        ActivityResultContracts.CreateDocument(if (kml) "application/vnd.google-earth.kml+xml" else "application/gpx+xml")
+    ) { uri ->
+        if (uri != null) {
+            val points = draftPoints()
+            bgExecutor.execute {
+                val ok = runCatching {
+                    Documents.write(this, uri, if (kml) GpxKmlCodec.exportKml(points) else GpxKmlCodec.export(points))
+                }.isSuccess
+                runOnUiThread {
+                    if (!isDestroyed) Snackbar.make(binding.root,
+                        if (ok) R.string.document_saved else R.string.document_error, Snackbar.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+    private val saveGpx = exportRoute(false)
+    private val saveKml = exportRoute(true)
+
+    private fun syncPlayback(config: MockConfig) {
+        playback = config
+        currentRouteStartTimeMs = config.routeStartTimeMs
+        currentRouteStartElapsedMs = config.routeStartElapsedMs
+        updateRoutePreview()
+    }
+
+    private fun transport(paused: Boolean = playback.routePaused, rate: Float = playback.routeRate, seek: Double? = null) {
+        val points = draftPoints()
+        if (points.size < 2) return
+        val draft = playback.copy(routePath = PolylineRouteEngine.encode(points),
+            routeSpeedMps = binding.sliderRouteSpeed.value, routeStartTimeMs = currentRouteStartTimeMs,
+            routeStartElapsedMs = currentRouteStartElapsedMs)
+        val next = Playback.change(draft, System.currentTimeMillis(), SystemClock.elapsedRealtime(), paused, rate, seek)
+            .copy(routePath = playback.routePath)
+        if (!hasUnsavedChanges && lastSavedConfig.enabled && lastSavedConfig.routeEnabled) {
+            if (ConfigManager.AppConfigStore.save(this, next)) {
+                lastSavedConfig = ConfigManager.AppConfigStore.load(this)
+                syncPlayback(lastSavedConfig)
+            } else Snackbar.make(binding.root, R.string.msg_save_fail, Snackbar.LENGTH_SHORT).show()
+        } else {
+            syncPlayback(next)
+            markUnsaved()
+        }
+    }
+
     private fun setupRouteTab() {
+        binding.routeDraw.setOnClickListener {
+            routeMap.launch(Intent(this, MapPickerActivity::class.java).putExtra(MapPickerActivity.EXTRA_DRAW_ROUTE, true))
+        }
+        binding.routeImport.setOnClickListener { routeOpen.launch(arrayOf("*/*")) }
+        binding.routeExport.setOnClickListener { saveGpx.launch("route.gpx") }
+        binding.routeKml.setOnClickListener { saveKml.launch("route.kml") }
+        binding.routePair.setOnClickListener {
+            playback = playback.copy(routePath = "", routeOffsetMs = 0)
+            currentRouteStartTimeMs = 0
+            markUnsaved()
+            updateRoutePreview()
+        }
+        binding.routePause.setOnClickListener { transport(paused = !playback.routePaused) }
+        binding.routeRate.setOnClickListener {
+            val rates = Playback.rates
+            transport(rate = rates[(rates.indexOf(playback.routeRate) + 1) % rates.size])
+        }
+        binding.routeSeek.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+            override fun onStartTrackingTouch(bar: android.widget.SeekBar) { seeking = true }
+            override fun onProgressChanged(bar: android.widget.SeekBar, progress: Int, user: Boolean) {
+                if (user && !seeking) transport(seek = progress / 1000.0)
+            }
+            override fun onStopTrackingTouch(bar: android.widget.SeekBar) {
+                seeking = false
+                transport(seek = bar.progress / 1000.0)
+            }
+        })
+
         binding.switchEnableRoute.setOnCheckedChangeListener { _, _ ->
             if (!isProgrammaticUpdate) {
                 markUnsaved()
@@ -612,6 +754,8 @@ class MainActivity : AppCompatActivity() {
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
             override fun afterTextChanged(s: Editable?) {
                 if (!isProgrammaticUpdate) {
+                    playback = playback.copy(routePath = "", routeOffsetMs = 0L)
+                    currentRouteStartTimeMs = 0
                     markUnsaved()
                     updateRoutePreview()
                 }
@@ -752,26 +896,7 @@ class MainActivity : AppCompatActivity() {
         binding.btnModeOnce.setOnClickListener { markUnsaved(); updateRoutePreview() }
         binding.btnModeLoop.setOnClickListener { markUnsaved(); updateRoutePreview() }
 
-        binding.btnResetRouteTimer.setOnClickListener {
-            val saved = ConfigManager.AppConfigStore.load(this)
-            val newWallMs = System.currentTimeMillis()
-            val newElapsedMs = SystemClock.elapsedRealtime()
-            val updated = saved.copy(
-                routeStartTimeMs = newWallMs,
-                routeStartElapsedMs = newElapsedMs
-            )
-            val ok = ConfigManager.AppConfigStore.save(this, updated)
-            if (ok) {
-                currentRouteStartTimeMs = newWallMs
-                currentRouteStartElapsedMs = newElapsedMs
-                lastSavedConfig = ConfigManager.AppConfigStore.load(this)
-                companion.setState(StatusCompanion.State.SUCCESS, getString(R.string.route_restarted), autoRevertMs = 2500L)
-                Snackbar.make(binding.root, R.string.msg_route_reset, Snackbar.LENGTH_SHORT).show()
-                updateRoutePreview()
-            } else {
-                Snackbar.make(binding.root, R.string.msg_save_fail, Snackbar.LENGTH_LONG).show()
-            }
-        }
+        binding.btnResetRouteTimer.setOnClickListener { transport(paused = false, seek = 0.0) }
     }
 
     private fun setupAppsTab() {
@@ -1091,7 +1216,7 @@ class MainActivity : AppCompatActivity() {
         val nowElapsedMs = SystemClock.elapsedRealtime()
         val elapsedSec = if (currentRouteStartTimeMs > 0L) {
             MockLocationFactory.computeElapsedRouteSeconds(
-                config = MockConfig(
+                config = playback.copy(
                     routeStartTimeMs = currentRouteStartTimeMs,
                     routeStartElapsedMs = currentRouteStartElapsedMs
                 ),
@@ -1100,18 +1225,16 @@ class MainActivity : AppCompatActivity() {
             )
         } else 0.0
 
-        val totalDistM = CoordinateConverter.haversineDistanceMeters(sWgs.lat, sWgs.lng, eWgs.lat, eWgs.lng)
-        val totalSec = if (speedMs > 0f) totalDistM / speedMs.toDouble() else 0.0
-
-        val routeResult = CoordinateConverter.interpolateRoutePosition(
-            startLat = sWgs.lat,
-            startLng = sWgs.lng,
-            endLat = eWgs.lat,
-            endLng = eWgs.lng,
-            speedMps = speedMs,
-            elapsedSeconds = elapsedSec,
-            loopMode = loopMode
-        )
+        val engine = if (playback.routePath.isEmpty()) PolylineRouteEngine(listOf(sWgs, eWgs))
+            else playback.routeEngine
+        val totalDistM = engine.distanceMeters
+        val totalSec = engine.durationSeconds(speedMs)
+        val routeResult = engine.sample(speedMs, elapsedSec, loopMode)
+        binding.routeRate.text = getString(R.string.route_info,
+            if (playback.routePath.isEmpty()) 2 else playback.routePath.count { it == '\n' } + 1,
+            playback.routeRate.toString())
+        binding.routePause.setText(if (playback.routePaused) R.string.route_resume else R.string.route_pause)
+        if (!seeking) binding.routeSeek.progress = (1000 * routeResult.progressFraction).roundToInt()
 
         val progressPercent = (routeResult.progressFraction * 100.0).coerceIn(0.0, 100.0)
         binding.progressRoute.progress = progressPercent.toInt()
@@ -1129,7 +1252,7 @@ class MainActivity : AppCompatActivity() {
             loopMode == RouteLoopMode.ONCE -> (totalSec - elapsedSec).coerceAtLeast(0.0).toInt()
             else -> (totalSec - (elapsedSec % totalSec)).coerceAtLeast(0.0).toInt()
         }
-        val etaStr = String.format(Locale.ROOT, "%02d:%02d", remSec / 60, remSec % 60)
+        val etaStr = String.format(Locale.ROOT, "%02d:%02d", (remSec / playback.routeRate).toInt() / 60, (remSec / playback.routeRate).toInt() % 60)
         binding.tvRouteDistanceEta.text = String.format(Locale.ROOT, "%.2f km / %s", totalDistM / 1000.0, etaStr)
 
         val displaySpeedMps = if (currentRouteStartTimeMs <= 0L && !onceArrived) speedMs else routeResult.speedMps
@@ -1139,7 +1262,7 @@ class MainActivity : AppCompatActivity() {
             "%.0f° %s / %.1f km/h",
             routeResult.bearingDegrees,
             cardinal,
-            displaySpeedMps * 3.6f
+            if (playback.routePaused) 0f else displaySpeedMps * playback.routeRate * 3.6f
         )
 
         binding.tvRouteCurrentCoord.text = String.format(
@@ -1259,6 +1382,7 @@ class MainActivity : AppCompatActivity() {
                 RouteLoopMode.PING_PONG -> R.id.btnModePingPong
             }
         )
+        playback = cfg
         currentRouteStartTimeMs = cfg.routeStartTimeMs
         currentRouteStartElapsedMs = cfg.routeStartElapsedMs
 
@@ -1392,6 +1516,10 @@ class MainActivity : AppCompatActivity() {
             jitterMeters = jitter,
             altitudeMeters = altitude,
             pushIntervalMs = interval,
+            routePath = playback.routePath,
+            routePaused = playback.routePaused,
+            routeRate = playback.routeRate,
+            routeOffsetMs = if (routeTurnedOn && playback.routeOffsetMs == lastSavedConfig.routeOffsetMs) 0L else playback.routeOffsetMs,
             routeEnabled = routeEnabled,
             routeStartInputLat = sLat,
             routeStartInputLng = sLng,
@@ -1408,6 +1536,7 @@ class MainActivity : AppCompatActivity() {
         if (ok) {
             lastSavedConfig = ConfigManager.AppConfigStore.load(this)
             markSaved()
+            syncPlayback(lastSavedConfig)
             if (config.enabled && workMode == WorkMode.LSPOSED) {
                 RecentLocationStore.record(this, lastSavedConfig)
                 renderRecents()
