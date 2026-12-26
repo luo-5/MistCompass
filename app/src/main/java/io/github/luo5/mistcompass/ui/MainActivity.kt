@@ -126,6 +126,7 @@ class MainActivity : AppCompatActivity() {
     private val routeTicker = object : Runnable {
         override fun run() {
             reconcileExpiry()
+            recorder.render()
             val joystick = FloatingJoystickService.isRunning
             if ((joystick || binding.joystick.isChecked) && !hasUnsavedChanges &&
                 lastSavedConfig.configVersion != ConfigManager.AppConfigStore.loadPrivate(this@MainActivity).configVersion
@@ -215,6 +216,7 @@ class MainActivity : AppCompatActivity() {
         setupAutoStop()
         renderRecents()
         setupRouteTab()
+        recorder = RecorderControls(this, binding, bgExecutor, ::acceptRoute)
         setupAppsTab()
         setupSaveButton()
 
@@ -778,6 +780,8 @@ class MainActivity : AppCompatActivity() {
 
         renderFavoriteChips()
     }
+
+    private lateinit var recorder: RecorderControls
 
     private var playback = MockConfig()
     private var seeking = false
@@ -1732,6 +1736,10 @@ class MainActivity : AppCompatActivity() {
         if (profileName != null) {
             editProfiles { save(profileName, draft) }
             return true
+        }
+        if (draft.enabled && io.github.luo5.mistcompass.config.RecordingGuard.active) {
+            Snackbar.make(binding.root, R.string.record_active, Snackbar.LENGTH_LONG).show()
+            return false
         }
         val config = AutoStop.arm(draft, lastSavedConfig, System.currentTimeMillis(), SystemClock.elapsedRealtime())
         val ok = ConfigManager.AppConfigStore.save(this, config)

@@ -315,6 +315,7 @@ object ConfigManager {
 
         @Synchronized
         fun save(context: Context, rawConfig: MockConfig): Boolean {
+            if (rawConfig.enabled && RecordingGuard.active) return false
             val privatePrefs = context.getSharedPreferences(PRIVATE_PREFS_NAME, Context.MODE_PRIVATE)
             val worldPrefs = getWorldReadablePrefs(context)
             val prevVersion = maxOf(

@@ -156,7 +156,6 @@ class StandaloneLocationService : Service() {
 
     override fun onDestroy() {
         val wasRunning = isRunning
-        isRunning = false
         val exec = scheduler
         scheduler = null
         exec?.shutdownNow()
@@ -166,6 +165,7 @@ class StandaloneLocationService : Service() {
             Thread.currentThread().interrupt()
         }
         cleanupTestProviders()
+        isRunning = false
         (getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)?.cancel(NOTIFICATION_ID)
         if (wasRunning) {
             val cfg = ConfigManager.AppConfigStore.load(this)
@@ -210,6 +210,7 @@ class StandaloneLocationService : Service() {
                         ACCURACY_FINE_LEGACY
                     )
                 }
+                providersAttached = true
                 lm.setTestProviderEnabled(provider, true)
                 activeProviders.add(provider)
             } catch (_: Throwable) {
@@ -235,6 +236,7 @@ class StandaloneLocationService : Service() {
             }
         }
         activeProviders.clear()
+        providersAttached = false
     }
 
     private fun startPushLoop() {
@@ -452,6 +454,11 @@ class StandaloneLocationService : Service() {
         const val EXTRA_RUNNING = "extra_running"
         const val EXTRA_ENABLED = "extra_enabled"
         const val EXTRA_PERMISSION_FAILED = "extra_permission_failed"
+
+        // stopService can return before onDestroy removes the test providers.
+        @Volatile
+        var providersAttached = false
+            private set
 
         @Volatile
         var isRunning: Boolean = false

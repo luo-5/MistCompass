@@ -422,4 +422,21 @@
     <string name="joy_pad">拖动摇杆选择方向与速度</string>
     <string name="joy_lock">锁定方向</string>
     <string name="joy_unlock">解锁方向</string>
+
+    <string name="record_title">真实轨迹录制</string>
+    <string name="record_help">主动开始后才请求定位，录制期间显示通知。仅授权近似位置时误差可能较大。点位临时保存在内存中，新录制会替换旧轨迹，请及时导出。</string>
+    <string name="record_ready">已记录 %1$d / 5000 点</string>
+    <string name="record_start">开始录制</string>
+    <string name="record_stop">停止录制</string>
+    <string name="record_export">保存全部点为 GPX</string>
+    <string name="record_replay">导入轨迹草稿（最多 2000 点）</string>
+    <string name="record_blocked">请先关闭模拟并等待服务停止</string>
+    <string name="record_active">请先停止轨迹录制</string>
+    <string name="record_permission">录制需要定位和通知权限，请检查系统设置</string>
+    <string name="record_loaded">已载入 %1$d 个轨迹点，首尾均保留</string>
+    <string name="record_saved">已导出 GPX</string>
+
+    <string name="recorder_title">轨迹录制</string>
+    <string name="recorder_running">正在本机录制真实轨迹</string>
+    <string name="recorder_failed">无法开始录制，请检查模拟状态、定位与通知权限</string>
 </resources>

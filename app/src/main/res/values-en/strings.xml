@@ -412,4 +412,21 @@
     <string name="joy_pad">Drag to set heading and speed</string>
     <string name="joy_lock">Lock</string>
     <string name="joy_unlock">Unlock</string>
+
+    <string name="record_title">Record a real track</string>
+    <string name="record_help">Location is requested only when you start. A notification remains visible during recording. Approximate permission can cause large position errors. Export before starting another track or leaving the app, as points are held in memory.</string>
+    <string name="record_ready">Recorded %1$d / 5000 points</string>
+    <string name="record_start">Start recording</string>
+    <string name="record_stop">Stop recording</string>
+    <string name="record_export">Save all points as GPX</string>
+    <string name="record_replay">Load route draft (up to 2,000 points)</string>
+    <string name="record_blocked">Turn off simulation and wait for the service to stop</string>
+    <string name="record_active">Stop track recording first</string>
+    <string name="record_permission">Recording requires location and notifications. Check your system settings.</string>
+    <string name="record_loaded">Loaded %1$d points, including both endpoints</string>
+    <string name="record_saved">GPX exported</string>
+
+    <string name="recorder_title">Track recording</string>
+    <string name="recorder_running">Recording a real track on this device</string>
+    <string name="recorder_failed">Unable to record. Check simulation, location and notifications.</string>
 </resources>
