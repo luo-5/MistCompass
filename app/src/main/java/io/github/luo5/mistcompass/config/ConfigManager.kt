@@ -11,7 +11,6 @@ import io.github.luo5.mistcompass.util.LatLng
 import io.github.luo5.mistcompass.util.RouteLoopMode
 import io.github.luo5.mistcompass.util.SafeReflection
 import de.robv.android.xposed.XSharedPreferences
-import java.io.File
 
 /**
  * 跨进程配置管理模块。
@@ -169,9 +168,10 @@ object ConfigManager {
     }
 
     fun parseTargetPackages(raw: String): Set<String> {
+        if (raw.length > MAX_TARGET_PACKAGES * 256) return emptySet()
         return raw.split(',', ';', '\n', '\r', ' ', '\t')
             .map { it.trim() }
-            .filter { it.isNotEmpty() && PACKAGE_NAME_REGEX.matches(it) }
+            .filter { it.length in 1..255 && PACKAGE_NAME_REGEX.matches(it) }
             .distinct()
             .take(MAX_TARGET_PACKAGES)
             .toSet()
@@ -226,7 +226,7 @@ object ConfigManager {
         val (allowedPackages, _) = RestrictedPackages.filterAllowed(
             config.targetPackages
                 .map { it.trim() }
-                .filter { PACKAGE_NAME_REGEX.matches(it) }
+                .filter { it.length <= 255 && PACKAGE_NAME_REGEX.matches(it) }
                 .take(MAX_TARGET_PACKAGES)
                 .toSet()
         )
@@ -290,31 +290,31 @@ object ConfigManager {
             return getWorldReadablePrefs(context) != null
         }
 
-        fun privateVersion(context: Context): Long = safeGetLong(
-            context.getSharedPreferences(PRIVATE_PREFS_NAME, Context.MODE_PRIVATE), KEY_CONFIG_VERSION, 0L
-        )
+        private val snapshot = ConfigSnapshot()
 
-        fun loadPrivate(context: Context): MockConfig {
-            val privatePrefs = context.getSharedPreferences(PRIVATE_PREFS_NAME, Context.MODE_PRIVATE)
-            return readFromSharedPreferences(privatePrefs)
-        }
+        fun privateVersion(context: Context) = loadPrivate(context).configVersion
+
+        fun loadPrivate(context: Context): MockConfig = snapshot.current() ?: load(context)
 
         fun load(context: Context): MockConfig {
-            val privatePrefs = context.getSharedPreferences(PRIVATE_PREFS_NAME, Context.MODE_PRIVATE)
-            val privateCfg = readFromSharedPreferences(privatePrefs)
-            val worldPrefs = getWorldReadablePrefs(context)
-            if (worldPrefs != null) {
-                val worldCfg = readFromSharedPreferences(worldPrefs)
-                val preferWorld = if (worldCfg.configVersion != privateCfg.configVersion) {
-                    worldCfg.configVersion > privateCfg.configVersion
-                } else {
-                    worldCfg.updatedAt > privateCfg.updatedAt
-                }
-                if (preferWorld && worldCfg.workMode == WorkMode.LSPOSED) {
-                    return worldCfg
-                }
+            snapshot.current()?.let { return it }
+            return synchronized(this) {
+                snapshot.current()?.let { return it }
+                val local = readFromSharedPreferences(context.getSharedPreferences(PRIVATE_PREFS_NAME, Context.MODE_PRIVATE))
+                val world = getWorldReadablePrefs(context)
+                val recovered = if (world != null && safeGetLong(world, KEY_CONFIG_VERSION, 0L) >= local.configVersion) {
+                    snapshot.recover(local, readFromSharedPreferences(world))
+                } else local
+                snapshot.publish(recovered)
+                recovered
             }
-            return privateCfg
+        }
+
+        @Synchronized
+        fun saveIfCurrent(context: Context, expected: Long, next: MockConfig): Boolean {
+            load(context)
+            if (!snapshot.accepts(expected, next.enabled, RecordingGuard.active)) return false
+            return save(context, next)
         }
 
         @Synchronized
@@ -322,12 +322,13 @@ object ConfigManager {
             if (rawConfig.enabled && RecordingGuard.active) return false
             val privatePrefs = context.getSharedPreferences(PRIVATE_PREFS_NAME, Context.MODE_PRIVATE)
             val worldPrefs = getWorldReadablePrefs(context)
+            val previous = load(context)
             val prevVersion = maxOf(
-                safeGetLong(privatePrefs, KEY_CONFIG_VERSION, 0L),
+                previous.configVersion, 0L,
                 if (worldPrefs != null) safeGetLong(worldPrefs, KEY_CONFIG_VERSION, 0L) else 0L
             )
             // A session owns its salt. Never restore it from a document or draft.
-            val previous = loadPrivate(context)
+            if (prevVersion == Long.MAX_VALUE) return false
             val sessionSalt = when {
                 !rawConfig.enabled || rawConfig.workMode != WorkMode.LSPOSED -> 0L
                 previous.enabled && previous.fuzzySalt > 0L &&
@@ -340,32 +341,38 @@ object ConfigManager {
                 configVersion = prevVersion + 1L
             )
 
-            // LSPosed mode: validate & commit worldPrefs FIRST so a failed save never mutates privatePrefs.
-            if (normalized.workMode == WorkMode.LSPOSED) {
-                if (worldPrefs == null) {
-                    return false
-                }
-                val payload = if (normalized.enabled) {
-                    normalized
-                } else {
-                    redactedDisabledConfig(normalized.updatedAt, normalized.configVersion)
-                }
-                val worldOk = writeToSharedPreferences(worldPrefs, payload)
-                if (!worldOk) {
-                    return false
-                }
-                return writeToSharedPreferences(privatePrefs, normalized)
+            // The cross-process commit is the publication barrier. Scrub before switching
+            // modes, and never report success if the framework file could not be updated.
+            val enhanced = normalized.workMode == WorkMode.LSPOSED
+            if (enhanced && worldPrefs == null) return false
+            if (worldPrefs != null) {
+                val written = if (enhanced && normalized.enabled) {
+                    writeToSharedPreferences(worldPrefs, normalized)
+                } else sanitizeDisabledWorldConfig(worldPrefs, normalized)
+                if (!written) return false
             }
+            if (!writeToSharedPreferences(privatePrefs, normalized)) {
+                // An unacknowledged save must not leave a new simulation running.
+                if (worldPrefs != null) sanitizeDisabledWorldConfig(worldPrefs, normalized)
+                snapshot.publish(normalized.copy(enabled = false))
+                io.github.luo5.mistcompass.service.RuntimeChanges.notifyUi()
+                return false
+            }
+            snapshot.publish(normalized)
+            io.github.luo5.mistcompass.service.RuntimeChanges.notifyUi()
+            return true
+        }
 
-            // Standalone mode: write full config only to privatePrefs; redact worldPrefs to minimal disabled marker.
-            val privateOk = writeToSharedPreferences(privatePrefs, normalized)
-            if (privateOk && worldPrefs != null) {
-                writeToSharedPreferences(
-                    worldPrefs,
-                    redactedDisabledConfig(normalized.updatedAt, normalized.configVersion)
-                )
-            }
-            return privateOk
+        @Synchronized
+        fun stopStandalone(context: Context, expected: MockConfig): Boolean {
+            val current = loadPrivate(context)
+            if (current.configVersion != expected.configVersion || current.workMode != WorkMode.STANDALONE) return false
+            if (runCatching { save(context, current.copy(enabled = false)) }.getOrDefault(false)) return true
+            // A disk failure must not keep providers attached. The next cold start
+            // also checks the deadline and permissions before delivering a sample.
+            if (!snapshot.stopLocally(expected.configVersion) && loadPrivate(context).enabled) return false
+            io.github.luo5.mistcompass.service.RuntimeChanges.notifyUi()
+            return true
         }
 
         @Synchronized
@@ -374,34 +381,17 @@ object ConfigManager {
             if (current.configVersion != expected.configVersion ||
                 !AutoStop.expired(current, System.currentTimeMillis(), SystemClock.elapsedRealtime())
             ) return false
-            return save(context, current.copy(enabled = false))
+            return if (current.workMode == WorkMode.STANDALONE) stopStandalone(context, current)
+            else save(context, current.copy(enabled = false))
         }
 
-        private fun redactedDisabledConfig(updatedAt: Long, version: Long): MockConfig {
-            return MockConfig(
-                workMode = WorkMode.STANDALONE,
-                enabled = false,
-                globalMode = false,
-                targetPackages = emptySet(),
-                inputLat = 0.0,
-                inputLng = 0.0,
-                wgs84Lat = 0.0,
-                wgs84Lng = 0.0,
-                routeEnabled = false,
-                routeStartInputLat = 0.0,
-                routeStartInputLng = 0.0,
-                routeEndInputLat = 0.0,
-                routeEndInputLng = 0.0,
-                routeStartWgsLat = 0.0,
-                routeStartWgsLng = 0.0,
-                routeEndWgsLat = 0.0,
-                routeEndWgsLng = 0.0,
-                routeStartTimeMs = 0L,
-                routeStartElapsedMs = 0L,
-                updatedAt = updatedAt,
-                configVersion = version
-            )
-        }
+        internal fun sanitizeDisabledWorldConfig(prefs: SharedPreferences, c: MockConfig): Boolean =
+            prefs.edit().clear()
+                .putString(KEY_WORK_MODE, WorkMode.STANDALONE.name)
+                .putBoolean(KEY_ENABLED, false)
+                .putLong(KEY_UPDATED_AT, c.updatedAt)
+                .putLong(KEY_CONFIG_VERSION, c.configVersion)
+                .commit()
 
         private fun writeToSharedPreferences(prefs: SharedPreferences, normalized: MockConfig): Boolean {
             return prefs.edit()
@@ -468,8 +458,7 @@ object ConfigManager {
         @Volatile
         private var xPrefs: XSharedPreferences? = null
 
-        @Volatile
-        private var cachedConfig: MockConfig = MockConfig()
+        private val cache = HookSnapshot()
 
         @Volatile
         private var lastCheckElapsedMs: Long = 0L
@@ -482,6 +471,7 @@ object ConfigManager {
 
         fun readableVersion(): Long? {
             val prefs = XSharedPreferences(MODULE_PACKAGE_NAME, PREFS_NAME)
+            if (!prefs.file.canRead()) return null
             return safeGetLong(prefs, KEY_CONFIG_VERSION, 0L).takeIf { it > 0L }
         }
 
@@ -495,11 +485,15 @@ object ConfigManager {
                     if (nowLocked - lastCheckElapsedMs >= RELOAD_INTERVAL_MS) {
                         lastCheckElapsedMs = nowLocked
                         try {
-                            if (prefs.hasFileChanged()) {
+                            if (xPrefs !== prefs) return effectiveConfig()
+                            if (!prefs.file.canRead()) {
+                                invalidate(nowLocked)
+                            } else if (prefs.hasFileChanged()) {
                                 prefs.reload()
-                                cachedConfig = readFromSharedPreferences(prefs)
+                                cache.publish(readFromSharedPreferences(prefs))
                             }
                         } catch (t: Throwable) {
+                            invalidate(nowLocked)
                             SafeReflection.logError("HookConfigStore reload failed", t)
                         }
                     }
@@ -508,16 +502,14 @@ object ConfigManager {
             return effectiveConfig()
         }
 
-        // Check on every hook call, even between disk reloads. Latch expiry for this version.
-        private fun effectiveConfig(): MockConfig {
-            val current = cachedConfig
-            if (!AutoStop.expired(current, System.currentTimeMillis(), SystemClock.elapsedRealtime())) return current
-            val disabled = current.copy(enabled = false)
-            synchronized(this) {
-                if (cachedConfig === current) cachedConfig = disabled
-            }
-            return disabled
+        private fun invalidate(now: Long) {
+            cache.clear()
+            lastInitAttemptMs = now
+            xPrefs = null
         }
+
+        private fun effectiveConfig() =
+            cache.effective(System.currentTimeMillis(), SystemClock.elapsedRealtime())
 
         private fun ensurePrefs(now: Long): XSharedPreferences? {
             xPrefs?.let { return it }
@@ -533,11 +525,7 @@ object ConfigManager {
                 lastInitAttemptMs = nowLocked
                 return try {
                     val prefs = XSharedPreferences(MODULE_PACKAGE_NAME, PREFS_NAME)
-                    val readable = try {
-                        prefs.file.canRead()
-                    } catch (_: Throwable) {
-                        true
-                    }
+                    val readable = prefs.file.canRead()
                     if (!readable) {
                         if (!loggedMissingPrefs) {
                             loggedMissingPrefs = true
@@ -548,7 +536,7 @@ object ConfigManager {
                         return null
                     }
                     prefs.reload()
-                    cachedConfig = readFromSharedPreferences(prefs)
+                    cache.publish(readFromSharedPreferences(prefs))
                     lastCheckElapsedMs = nowLocked
                     xPrefs = prefs
                     prefs

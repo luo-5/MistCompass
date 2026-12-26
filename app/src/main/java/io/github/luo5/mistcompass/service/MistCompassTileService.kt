@@ -2,6 +2,7 @@
 // Copyright (C) 2026 luo-5
 package io.github.luo5.mistcompass.service
 
+import android.annotation.SuppressLint
 import android.app.PendingIntent
 import android.content.Intent
 import android.os.Build
@@ -15,6 +16,8 @@ import io.github.luo5.mistcompass.R
 import io.github.luo5.mistcompass.config.AutoStop
 import io.github.luo5.mistcompass.config.ConfigManager.AppConfigStore
 import io.github.luo5.mistcompass.config.ConfigManager.WorkMode
+import io.github.luo5.mistcompass.config.ConfigManager.MockConfig
+import io.github.luo5.mistcompass.config.RunSchedule
 import io.github.luo5.mistcompass.config.TileDecision
 import io.github.luo5.mistcompass.ui.ConsentDialog
 import io.github.luo5.mistcompass.ui.MainActivity
@@ -22,39 +25,49 @@ import io.github.luo5.mistcompass.ui.MainActivity
 class MistCompassTileService : TileService() {
     private val handler = Handler(Looper.getMainLooper())
 
-    // Observe foreground service startup, notification actions and expiry only while visible.
-    private val refresh = object : Runnable {
-        override fun run() {
-            update()
-            handler.postDelayed(this, 2000L)
+    @Volatile private var listening = false
+    private val refresh = Runnable { if (listening) update() }
+    private val changed: () -> Unit = {
+        if (listening) {
+            handler.removeCallbacks(refresh)
+            handler.post(refresh)
         }
     }
 
     override fun onStartListening() {
         super.onStartListening()
-        handler.removeCallbacks(refresh)
-        refresh.run()
+        listening = true
+        RuntimeChanges.add(changed)
+        update()
+    }
+
+    private fun detach() {
+        listening = false
+        RuntimeChanges.remove(changed)
+        handler.removeCallbacksAndMessages(null)
     }
 
     override fun onStopListening() {
-        handler.removeCallbacks(refresh)
+        detach()
         super.onStopListening()
     }
 
     override fun onDestroy() {
-        handler.removeCallbacks(refresh)
+        detach()
         super.onDestroy()
     }
 
-    private fun update(): TileDecision {
+    private fun decide(config: MockConfig, accepted: Boolean) = TileDecision.decide(
+        config, accepted, StandaloneLocationService.isRunning,
+        config.workMode == WorkMode.STANDALONE || AppConfigStore.isWorldReadableAvailable(this),
+        AutoStop.expired(config, System.currentTimeMillis(), SystemClock.elapsedRealtime())
+    )
+
+    private fun update() {
         val accepted = ConsentDialog.isAccepted(this)
         val config = AppConfigStore.load(this)
         val standalone = config.workMode == WorkMode.STANDALONE
-        val decision = TileDecision.decide(
-            config, accepted, StandaloneLocationService.isRunning,
-            standalone || AppConfigStore.isWorldReadableAvailable(this),
-            AutoStop.expired(config, System.currentTimeMillis(), SystemClock.elapsedRealtime())
-        )
+        val decision = decide(config, accepted)
         val localized = ContextCompat.getContextForLanguage(this)
         qsTile?.apply {
             label = localized.getString(R.string.tile_label)
@@ -71,7 +84,11 @@ class MistCompassTileService : TileService() {
             }
             updateTile()
         }
-        return decision
+        handler.removeCallbacks(refresh)
+        if (listening && decision == TileDecision.STOP) {
+            RunSchedule.deadline(config, System.currentTimeMillis(), SystemClock.elapsedRealtime())
+                ?.let { handler.postDelayed(refresh, it.coerceAtLeast(1)) }
+        }
     }
 
     override fun onClick() {
@@ -79,18 +96,26 @@ class MistCompassTileService : TileService() {
         if (isLocked) unlockAndRun { toggle() } else toggle()
     }
 
+    // The PendingIntent overload is unavailable on Android 10–13.
+    @SuppressLint("StartActivityAndCollapseDeprecated")
+    @Suppress("DEPRECATION")
+    private fun openLegacy(intent: Intent) = startActivityAndCollapse(intent)
+
     private fun toggle() {
-        val decision = update()
-        if (decision == TileDecision.OPEN_APP || decision == TileDecision.UNAVAILABLE ||
-            !runCatching { SimulationControl.setEnabled(this, decision == TileDecision.START) }.getOrDefault(false)
-        ) {
+        val handled = runCatching {
+            synchronized(AppConfigStore) {
+                val decision = decide(AppConfigStore.load(this), ConsentDialog.isAccepted(this))
+                decision != TileDecision.OPEN_APP && decision != TileDecision.UNAVAILABLE &&
+                    SimulationControl.setEnabled(this, decision == TileDecision.START)
+            }
+        }.getOrDefault(false)
+        if (!handled) {
             val intent = Intent(this, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            if (Build.VERSION.SDK_INT >= 34) {
-                startActivityAndCollapse(PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_IMMUTABLE))
-            } else {
-                @Suppress("DEPRECATION")
-                startActivityAndCollapse(intent)
+            runCatching {
+                if (Build.VERSION.SDK_INT >= 34) {
+                    startActivityAndCollapse(PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_IMMUTABLE))
+                } else openLegacy(intent)
             }
         }
         update()

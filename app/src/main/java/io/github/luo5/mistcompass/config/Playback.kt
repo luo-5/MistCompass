@@ -14,9 +14,9 @@ object Playback {
 
     fun seconds(c: MockConfig, wall: Long, elapsed: Long): Double {
         val age = when {
-            c.routePaused -> 0L
+            c.routePaused || c.routeStartTimeMs <= 0L -> 0L
             c.routeStartElapsedMs > 0 && elapsed >= c.routeStartElapsedMs -> elapsed - c.routeStartElapsedMs
-            else -> (wall - c.routeStartTimeMs).coerceAtLeast(0)
+            else -> if (wall >= c.routeStartTimeMs) wall - c.routeStartTimeMs else 0L
         }
         return (c.routeOffsetMs.coerceIn(0, MAX_OFFSET) + age.toDouble() * rate(c.routeRate)) / 1000
     }

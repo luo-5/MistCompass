@@ -18,6 +18,7 @@ class PolylineRouteEngine(points: List<LatLng>) {
         }
     }
 
+    val pointCount: Int get() = vertices.size
     val distanceMeters: Double get() = cumulative.last()
 
     fun durationSeconds(speed: Float): Double =
