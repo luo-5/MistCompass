@@ -2,7 +2,6 @@
 // Copyright (C) 2026 luo-5
 package io.github.luo5.mistcompass.hook
 
-import android.os.Binder
 import io.github.luo5.mistcompass.config.ConfigManager
 import io.github.luo5.mistcompass.util.SafeReflection
 import java.lang.reflect.Method
@@ -77,9 +76,9 @@ object WifiHooker {
                     if (!config.enabled || !config.blockWifiScan) return
                     if (!PackageUidResolver.isCallingUidTarget(config)) return
 
-                    param.result = createEmptyReturnForMethod(param.method as? Method)
-                    SafeReflection.logHitThrottled("Wifi.getScanResults:${Binder.getCallingUid()}") {
-                        "Blocked WifiServiceImpl.getScanResults for uid=${Binder.getCallingUid()}"
+                    param.result = createEmptyReturnForMethod(param.method as? Method) ?: return
+                    SafeReflection.logHitThrottled("Wifi.getScanResults") {
+                        "Blocked WifiServiceImpl.getScanResults"
                     }
                 }
             }
@@ -95,11 +94,11 @@ object WifiHooker {
         }
     }
 
-    private fun createEmptyReturnForMethod(method: Method?): Any {
-        val returnType = method?.returnType
-        if (returnType != null && returnType.name.contains("ParceledListSlice")) {
+    private fun createEmptyReturnForMethod(method: Method?): Any? {
+        val returnType = method?.returnType ?: return null
+        if (returnType.name.contains("ParceledListSlice")) {
             val emptySlice = SafeReflection.callStaticMethodOrNull(returnType, "emptyList")
-            if (emptySlice != null) return emptySlice
+            if (returnType.isInstance(emptySlice)) return emptySlice
             try {
                 val ctor = returnType.getConstructor(List::class.java)
                 ctor.isAccessible = true
@@ -107,6 +106,6 @@ object WifiHooker {
             } catch (_: Throwable) {
             }
         }
-        return Collections.emptyList<Any>()
+        return Collections.emptyList<Any>().takeIf { returnType.isInstance(it) }
     }
 }

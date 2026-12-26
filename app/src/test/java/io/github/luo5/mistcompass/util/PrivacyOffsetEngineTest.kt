@@ -60,4 +60,38 @@ class PrivacyOffsetEngineTest {
             }
         }
     }
+
+    @Test fun largeDeterministicSampleStaysBoundedIncludingNearPolesAndAntimeridian() {
+        val rng = Random(0x4D4350)
+        for (radius in radii) {
+            var squaredRatio = 0.0
+            repeat(5000) { index ->
+                val lat = when (index % 4) {
+                    0 -> 90.0 - rng.nextDouble(0.01)
+                    1 -> -90.0 + rng.nextDouble(0.01)
+                    else -> rng.nextDouble(-90.0, 90.0)
+                }
+                val lng = when (index % 3) {
+                    0 -> 180.0 - rng.nextDouble(0.01)
+                    1 -> -180.0 + rng.nextDouble(0.01)
+                    else -> rng.nextDouble(-180.0, 180.0)
+                }
+                val salt = rng.nextLong()
+                for (mode in modes) {
+                    val point = requireNotNull(PrivacyOffsetEngine.offset(lat, lng, mode, radius, salt))
+                    assertTrue(CoordinateConverter.isValidCoordinate(point.lat, point.lng))
+                    val meters = CoordinateConverter.haversineDistanceMeters(lat, lng, point.lat, point.lng)
+                    assertTrue(meters in 0.0..radius.toDouble())
+                    if (mode == "GRID_QUANTIZE") {
+                        assertEquals(point, PrivacyOffsetEngine.offset(point.lat, point.lng, mode, radius, salt))
+                    } else {
+                        val ratio = meters / radius
+                        squaredRatio += ratio * ratio
+                    }
+                }
+            }
+            // For a uniform disk, (distance / radius)^2 is uniformly distributed.
+            assertEquals(0.5, squaredRatio / 5000.0, 0.025)
+        }
+    }
 }

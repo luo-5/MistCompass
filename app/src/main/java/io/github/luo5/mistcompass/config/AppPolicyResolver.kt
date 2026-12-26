@@ -78,7 +78,12 @@ object AppPolicyResolver {
             if (explicit.kind == Kind.ROUTE && !config.hasValidRoute()) return pass
             return explicit
         }
-        return if (config.globalMode || packages.any { it in config.targetPackages }) null else pass
+        // An identified caller can only use its own selection. If Binder exposes
+        // only a UID, every package sharing it must agree on the default scope.
+        if (config.globalMode) return null
+        val selected = if (pkg != null) pkg in config.targetPackages
+            else packages.all { it in config.targetPackages }
+        return if (selected) null else pass
     }
 
     fun resolve(config: MockConfig, pkg: String?, uid: Int?, packages: Set<String>): Policy =

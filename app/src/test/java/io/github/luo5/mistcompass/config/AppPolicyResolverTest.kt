@@ -93,4 +93,20 @@ class AppPolicyResolverTest {
         val duplicate = config(name to fixed).appPolicies + "\n" + config(name to fuzzy).appPolicies
         assertEquals(pass, AppPolicyResolver.decode(duplicate)[name])
     }
+
+    @Test fun aSharedUidDoesNotExpandTheSelectedPackages() {
+        val shared = setOf(name, other)
+        val selected = global.copy(globalMode = false, targetPackages = setOf(name))
+        for (uid in listOf(10000, 110000, 1_010_000)) {
+            assertSame(selected, AppPolicyResolver.effective(selected, name, uid, shared))
+            assertNull(AppPolicyResolver.effective(selected, other, uid, shared))
+            assertNull(AppPolicyResolver.effective(selected, null, uid, shared))
+            val both = selected.copy(targetPackages = shared)
+            assertSame(both, AppPolicyResolver.effective(both, null, uid, shared))
+            val custom = both.copy(appPolicies = AppPolicyResolver.encode(mapOf(name to fixed)))
+            assertNull(AppPolicyResolver.effective(custom, null, uid, shared))
+            assertSame(custom, AppPolicyResolver.effective(custom, other, uid, shared))
+            assertEquals(fixed, AppPolicyResolver.resolve(custom, name, uid, shared))
+        }
+    }
 }

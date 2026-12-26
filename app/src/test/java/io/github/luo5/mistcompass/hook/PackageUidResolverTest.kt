@@ -31,7 +31,7 @@ class PackageUidResolverTest {
                 config = globalCfg
             )
         )
-        assertTrue(
+        assertFalse(
             PackageUidResolver.evaluateTargetPackage(
                 uid = 10234,
                 resolvedPackages = emptySet(),
@@ -130,5 +130,23 @@ class PackageUidResolverTest {
         assertNull(effective(pass, name = other, packages = setOf(other)))
         assertNull(effective(pass, packages = ambiguous))
         assertNull(effective(pass, name = null, packages = ambiguous))
+    }
+
+    @Test fun verifiedPackageArraysRejectPartialResolution() {
+        assertTrue(PackageUidResolver.verifiedPackages(arrayOf(pkg, null)).isEmpty())
+        assertTrue(PackageUidResolver.verifiedPackages(arrayOf(pkg, "")).isEmpty())
+        assertTrue(PackageUidResolver.verifiedPackages(arrayOf(pkg, 5)).isEmpty())
+        assertEquals(setOf(pkg, other), PackageUidResolver.verifiedPackages(arrayOf(pkg, other, pkg)))
+    }
+
+    @Test fun noFallbackWithoutCompleteTrustedUidMembership() {
+        for (uid in listOf(null, -1, 9999, 109999, 1_009_999)) {
+            assertFalse(PackageUidResolver.evaluateTargetPackage(uid, setOf(pkg), pkg, base))
+        }
+        for (uid in listOf(10000, 110000, 1_010_000)) {
+            for (packages in listOf(emptySet(), setOf(other), setOf(pkg, "invalid"))) {
+                assertFalse(PackageUidResolver.evaluateTargetPackage(uid, packages, pkg, base))
+            }
+        }
     }
 }

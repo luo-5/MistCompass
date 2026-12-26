@@ -54,7 +54,10 @@ class EffectiveScopeEvaluatorTest {
     @Test fun enhancedRuntimeAndScope() {
         assertEquals(Reason.DISABLED, reason(cfg.copy(enabled = false)))
         assertEquals(Reason.OUTSIDE, reason(name = "org.example.other"))
-        assertEquals(Reason.SELECTED, reason(name = "org.example.other", packages = setOf("org.example.other", pkg)))
+        val shared = setOf("org.example.other", pkg)
+        assertEquals(Reason.OUTSIDE, reason(name = "org.example.other", packages = shared))
+        assertEquals(Reason.SELECTED, reason(name = pkg, packages = shared))
+        assertEquals(Reason.SELECTED, reason(cfg.copy(targetPackages = shared), "org.example.other", packages = shared))
         assertEquals(Reason.GLOBAL, reason(cfg.copy(globalMode = true), "org.example.other"))
         assertEquals(Reason.MODULE_UNCONFIRMED, reason(state = ready.copy(moduleResponded = false)))
         assertEquals(Reason.CONFIG_UNAVAILABLE, reason(state = ready.copy(configReadable = false)))

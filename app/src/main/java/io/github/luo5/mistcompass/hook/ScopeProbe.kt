@@ -11,8 +11,9 @@ import android.os.Handler
 import android.os.Looper
 import io.github.luo5.mistcompass.config.ConfigManager
 import io.github.luo5.mistcompass.util.SafeReflection
-import java.util.concurrent.ExecutorService
-import java.util.concurrent.Executors
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** Only a version number leaves system_server. No target identifiers or coordinates. */
@@ -22,18 +23,10 @@ internal object ScopeProbe : BroadcastReceiver() {
     private val registered = AtomicBoolean(false)
     private val installScheduled = AtomicBoolean(false)
 
-    @Volatile
-    private var statusExecutor: ExecutorService? = null
-
-    private fun getExecutor(): ExecutorService {
-        statusExecutor?.let { if (!it.isShutdown) return it }
-        synchronized(this) {
-            statusExecutor?.let { if (!it.isShutdown) return it }
-            val created = Executors.newSingleThreadExecutor { runnable ->
-                Thread(runnable, "MistCompass-Status").apply { isDaemon = true }
-            }
-            statusExecutor = created
-            return created
+    // One bounded queue, with no worker retained between diagnostic sessions.
+    private val statusExecutor by lazy {
+        ThreadPoolExecutor(0, 1, 15L, TimeUnit.SECONDS, LinkedBlockingQueue(8)) { task ->
+            Thread(task, "MistCompass-Status").apply { isDaemon = true }
         }
     }
 
@@ -56,15 +49,23 @@ internal object ScopeProbe : BroadcastReceiver() {
                 if (Build.VERSION.SDK_INT >= 33) {
                     context.registerReceiver(this, filter, permission, null, Context.RECEIVER_EXPORTED)
                 } else {
-                    context.registerReceiver(this, filter, permission, null)
+                    registerLegacy(context, filter, permission)
                 }
                 registered.set(true)
                 ok = true
             }
             if (!ok) {
-                attemptRegister(context, attemptIndex + 1)
+                SafeReflection.safeRun("ScopeProbe.retry") {
+                    attemptRegister(context, attemptIndex + 1)
+                }
             }
         }, delayMs)
+    }
+
+    // API 29–32 use the signature permission for the cross-process receiver.
+    @android.annotation.SuppressLint("UnspecifiedRegisterReceiverFlag")
+    private fun registerLegacy(context: Context, filter: IntentFilter, permission: String) {
+        context.registerReceiver(this, filter, permission, null)
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -73,7 +74,7 @@ internal object ScopeProbe : BroadcastReceiver() {
             resultCode = ConfigManager.PROBE_ACTIVE
             val pending = goAsync()
             try {
-                getExecutor().execute {
+                statusExecutor.execute {
                     SafeReflection.safeRun("ScopeProbe.read") {
                         try {
                             pending.resultData = ConfigManager.HookConfigStore.readableVersion()?.toString()
