@@ -348,4 +348,17 @@
     <string name="profiles_failure">请检查名称、方案或文件（最多 64 个方案，共 512 KB）</string>
     <string name="profiles_ok">操作完成</string>
     <string name="profiles_summary">已导入 %1$d 个方案，自动过滤 %2$d 项</string>
+
+    <string name="strategy">定位策略</string>
+    <string name="strategy_fixed">固定坐标</string>
+    <string name="strategy_route">动态轨迹</string>
+    <string name="strategy_circle">隐私模糊 · 会话固定圆偏移</string>
+    <string name="strategy_grid">隐私模糊 · 网格中心</string>
+    <string name="strategy_help">隐私模糊仅在 LSPosed 增强模式下生效，使用系统定位在本地计算，不保存原始位置。</string>
+    <string name="strategy_fuzzy">隐私模糊</string>
+    <string name="radius">模糊半径</string>
+    <string name="radius_500">500 米</string>
+    <string name="radius_1000">1000 米</string>
+    <string name="radius_3000">3000 米</string>
+    <string name="radius_5000">5000 米</string>
 </resources>

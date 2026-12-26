@@ -338,4 +338,17 @@
     <string name="profiles_failure">Check the name, profile or file (up to 64 profiles, 512 KB total)</string>
     <string name="profiles_ok">Done</string>
     <string name="profiles_summary">Imported %1$d profiles, filtered %2$d items</string>
+
+    <string name="strategy">Location strategy</string>
+    <string name="strategy_fixed">Fixed point</string>
+    <string name="strategy_route">Route playback</string>
+    <string name="strategy_circle">Privacy · Stable circular offset</string>
+    <string name="strategy_grid">Privacy · Grid center</string>
+    <string name="strategy_help">Privacy offsets require LSPosed mode. System fixes are transformed locally without saving the original location.</string>
+    <string name="strategy_fuzzy">Privacy offset</string>
+    <string name="radius">Privacy radius</string>
+    <string name="radius_500">500 m</string>
+    <string name="radius_1000">1,000 m</string>
+    <string name="radius_3000">3,000 m</string>
+    <string name="radius_5000">5,000 m</string>
 </resources>

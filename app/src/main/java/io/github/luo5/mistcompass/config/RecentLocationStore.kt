@@ -33,6 +33,7 @@ object RecentLocationStore {
 
     @Synchronized
     fun record(context: Context, config: MockConfig) {
+        if (config.fuzzyMode.isNotEmpty()) return
         if (!config.enabled) return
         val point = if (config.isRouteReady()) LatLng(config.routeStartWgsLat, config.routeStartWgsLng)
             else LatLng(config.wgs84Lat, config.wgs84Lng)

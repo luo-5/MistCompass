@@ -202,6 +202,7 @@ class MainActivity : AppCompatActivity() {
         setupBottomNavigation()
         setupHeader()
         setupLocationTab()
+        setupStrategy()
         setupProfiles()
         setupAutoStop()
         renderRecents()
@@ -234,7 +235,7 @@ class MainActivity : AppCompatActivity() {
         val id = intent.getStringExtra(ShortcutHelper.EXTRA_ID) ?: return
         val favorite = FavoriteLocationStore.list(this).firstOrNull { it.id == id } ?: return
         binding.bottomNavigationView.selectedItemId = R.id.nav_location
-        binding.switchEnableRoute.isChecked = false
+        binding.strategyOptions.check(R.id.strategyFixed)
         applyFavorite(favorite)
     }
 
@@ -454,6 +455,9 @@ class MainActivity : AppCompatActivity() {
     private fun updateWorkModeUi(mode: WorkMode) {
         val isStandalone = (mode == WorkMode.STANDALONE)
         val lsposedEnabled = !isStandalone
+        binding.strategyCircle.isEnabled = lsposedEnabled
+        binding.strategyGrid.isEnabled = lsposedEnabled
+        if (isStandalone && selectedOffset().isNotEmpty()) binding.strategyOptions.check(R.id.strategyFixed)
         binding.tvWorkModeHint.setText(
             if (isStandalone) R.string.hint_mode_standalone else R.string.hint_mode_lsposed
         )
@@ -467,6 +471,26 @@ class MainActivity : AppCompatActivity() {
         binding.cardScope.alpha = if (lsposedEnabled) 1.0f else 0.65f
         refreshStatusBadge()
         updateScopeBadge()
+    }
+
+    private fun selectedOffset() = when (binding.strategyOptions.checkedRadioButtonId) {
+        R.id.strategyCircle -> "CIRCLE_ANCHOR"
+        R.id.strategyGrid -> "GRID_QUANTIZE"
+        else -> ""
+    }
+
+    private fun setupStrategy() = with(binding) {
+        strategyOptions.setOnCheckedChangeListener { _, id ->
+            val privacy = selectedOffset().isNotEmpty()
+            radiusLabel.visibility = if (privacy) View.VISIBLE else View.GONE
+            radiusOptions.visibility = radiusLabel.visibility
+            switchEnableRoute.isChecked = id == R.id.strategyRoute
+            if (!isProgrammaticUpdate) {
+                markUnsaved()
+                updateModeBadge()
+            }
+        }
+        radiusOptions.setOnCheckedChangeListener { _, _ -> if (!isProgrammaticUpdate) markUnsaved() }
     }
 
     private fun setupAutoStop() {
@@ -494,7 +518,7 @@ class MainActivity : AppCompatActivity() {
                 setEnsureMinTouchTargetSize(true)
                 setOnClickListener {
                     val p = convertToCurrentCrs(point.lat, point.lng, CoordSystem.WGS84)
-                    binding.switchEnableRoute.isChecked = false
+                    binding.strategyOptions.check(R.id.strategyFixed)
                     binding.etLatitude.setText(String.format(Locale.US, "%.6f", p.lat))
                     binding.etLongitude.setText(String.format(Locale.US, "%.6f", p.lng))
                     saveConfiguration(showFeedback = true)
@@ -834,6 +858,8 @@ class MainActivity : AppCompatActivity() {
         })
 
         binding.switchEnableRoute.setOnCheckedChangeListener { _, _ ->
+            if (binding.switchEnableRoute.isChecked) binding.strategyOptions.check(R.id.strategyRoute)
+            else if (binding.strategyRoute.isChecked) binding.strategyOptions.check(R.id.strategyFixed)
             if (!isProgrammaticUpdate) {
                 markUnsaved()
                 updateModeBadge()
@@ -1102,7 +1128,7 @@ class MainActivity : AppCompatActivity() {
             binding.tvCurrentModeBadge.setBackgroundResource(R.drawable.bg_glass_pill_sakura)
             binding.tvCurrentModeBadge.setTextColor(ContextCompat.getColor(this, R.color.sakura_deep))
         } else {
-            binding.tvCurrentModeBadge.text = getString(R.string.mode_point)
+            binding.tvCurrentModeBadge.setText(if (selectedOffset().isNotEmpty()) R.string.strategy_fuzzy else R.string.mode_point)
             binding.tvCurrentModeBadge.setBackgroundResource(R.drawable.bg_glass_pill)
             binding.tvCurrentModeBadge.setTextColor(ContextCompat.getColor(this, R.color.sky_deep))
         }
@@ -1460,6 +1486,18 @@ class MainActivity : AppCompatActivity() {
         binding.etJitterMeters.setText(String.format(Locale.US, "%.2f", cfg.jitterMeters))
 
         binding.switchEnableRoute.isChecked = cfg.routeEnabled
+        binding.strategyOptions.check(when {
+            cfg.fuzzyMode == "CIRCLE_ANCHOR" -> R.id.strategyCircle
+            cfg.fuzzyMode == "GRID_QUANTIZE" -> R.id.strategyGrid
+            cfg.routeEnabled -> R.id.strategyRoute
+            else -> R.id.strategyFixed
+        })
+        binding.radiusOptions.check(when (cfg.fuzzyRadius) {
+            500L -> R.id.radius500
+            3000L -> R.id.radius3000
+            5000L -> R.id.radius5000
+            else -> R.id.radius1000
+        })
         binding.etRouteStartLat.setText(String.format(Locale.US, "%.6f", cfg.routeStartInputLat))
         binding.etRouteStartLng.setText(String.format(Locale.US, "%.6f", cfg.routeStartInputLng))
         binding.etRouteEndLat.setText(String.format(Locale.US, "%.6f", cfg.routeEndInputLat))
@@ -1593,6 +1631,13 @@ class MainActivity : AppCompatActivity() {
             else -> 0L
         }
         val draft = MockConfig(
+            fuzzyMode = selectedOffset(),
+            fuzzyRadius = when (binding.radiusOptions.checkedRadioButtonId) {
+                R.id.radius500 -> 500
+                R.id.radius3000 -> 3000
+                R.id.radius5000 -> 5000
+                else -> 1000
+            },
             stopMinutes = minutes,
             stopAfterRoute = binding.stopAfterRoute.isChecked,
             workMode = workMode,

@@ -271,6 +271,108 @@
                         </LinearLayout>
                     </LinearLayout>
 
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="12dp"
+                        android:background="@drawable/bg_glass_card"
+                        android:orientation="vertical"
+                        android:padding="16dp">
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/strategy"
+                            android:textColor="@color/text_bright"
+                            android:textStyle="bold"
+                            android:textSize="16sp" />
+
+                        <RadioGroup
+                            android:id="@+id/strategyOptions"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical">
+                        <RadioButton
+                            android:id="@+id/strategyFixed"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/strategy_fixed" />
+
+                        <RadioButton
+                            android:id="@+id/strategyRoute"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/strategy_route" />
+
+                        <RadioButton
+                            android:id="@+id/strategyCircle"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/strategy_circle" />
+
+                        <RadioButton
+                            android:id="@+id/strategyGrid"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/strategy_grid" />
+
+                        </RadioGroup>
+
+                        <TextView
+                            android:id="@+id/strategyHelp"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/strategy_help" android:textColor="@color/text_muted" />
+
+                        <TextView
+                            android:id="@+id/radiusLabel"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/radius" android:gravity="center_vertical" />
+
+                        <RadioGroup
+                            android:id="@+id/radiusOptions"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical">
+                        <RadioButton
+                            android:id="@+id/radius500"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/radius_500" />
+
+                        <RadioButton
+                            android:id="@+id/radius1000"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/radius_1000" />
+
+                        <RadioButton
+                            android:id="@+id/radius3000"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/radius_3000" />
+
+                        <RadioButton
+                            android:id="@+id/radius5000"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/radius_5000" />
+
+                        </RadioGroup>
+
+                    </LinearLayout>
+
                     <!-- 目标坐标卡片 -->
                     <LinearLayout
                         android:id="@+id/cardCoords"

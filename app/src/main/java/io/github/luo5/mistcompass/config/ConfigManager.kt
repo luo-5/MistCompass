@@ -86,6 +86,14 @@ object ConfigManager {
         WGS84
     }
 
+    fun cleanRadius(value: Long) = when (value) {
+        500L, 1000L, 3000L, 5000L -> value
+        else -> 1000L
+    }
+
+    private fun cleanMode(mode: String, work: WorkMode) =
+        if (work == WorkMode.LSPOSED && mode in setOf("CIRCLE_ANCHOR", "GRID_QUANTIZE")) mode else ""
+
     data class MockConfig(
         val workMode: WorkMode = WorkMode.STANDALONE,
         val enabled: Boolean = false,
@@ -125,6 +133,9 @@ object ConfigManager {
         val routePaused: Boolean = false,
         val routeRate: Float = 1f,
         val routeOffsetMs: Long = 0L,
+        val fuzzyMode: String = "",
+        val fuzzyRadius: Long = 1000L,
+        val fuzzySalt: Long = 0L,
         val updatedAt: Long = 0L,
         val configVersion: Long = 0L
     ) {
@@ -216,6 +227,10 @@ object ConfigManager {
             routePaused = config.routePaused,
             routeRate = Playback.rate(config.routeRate),
             routeOffsetMs = config.routeOffsetMs.coerceIn(0L, Playback.MAX_OFFSET),
+            routeEnabled = config.routeEnabled && cleanMode(config.fuzzyMode, config.workMode).isEmpty(),
+            fuzzyMode = cleanMode(config.fuzzyMode, config.workMode),
+            fuzzyRadius = cleanRadius(config.fuzzyRadius),
+            fuzzySalt = config.fuzzySalt.coerceAtLeast(0L),
             targetPackages = allowedPackages,
             inputLat = inputLat,
             inputLng = inputLng,
@@ -291,7 +306,16 @@ object ConfigManager {
                 safeGetLong(privatePrefs, KEY_CONFIG_VERSION, 0L),
                 if (worldPrefs != null) safeGetLong(worldPrefs, KEY_CONFIG_VERSION, 0L) else 0L
             )
+            // A session owns its salt. Never restore it from a document or draft.
+            val previous = loadPrivate(context)
+            val sessionSalt = when {
+                !rawConfig.enabled || rawConfig.workMode != WorkMode.LSPOSED -> 0L
+                previous.enabled && previous.fuzzySalt > 0L &&
+                    !AutoStop.expired(previous, System.currentTimeMillis(), SystemClock.elapsedRealtime()) -> previous.fuzzySalt
+                else -> kotlin.random.Random.nextLong(1L, Long.MAX_VALUE)
+            }
             val normalized = normalizeConfig(rawConfig).copy(
+                fuzzySalt = sessionSalt,
                 updatedAt = System.currentTimeMillis(),
                 configVersion = prevVersion + 1L
             )
@@ -399,6 +423,9 @@ object ConfigManager {
                 .putBoolean("route_paused", normalized.routePaused)
                 .putFloat("route_rate", normalized.routeRate)
                 .putLong("route_offset_ms", normalized.routeOffsetMs)
+                .putString("fuzzy_mode", normalized.fuzzyMode)
+                .putLong("fuzzy_radius", normalized.fuzzyRadius)
+                .putLong("fuzzy_salt", normalized.fuzzySalt)
                 .putLong(KEY_UPDATED_AT, normalized.updatedAt)
                 .putLong(KEY_CONFIG_VERSION, normalized.configVersion)
                 .commit()
@@ -653,7 +680,7 @@ object ConfigManager {
             stopAtWall = safeGetLong(prefs, KEY_STOP_AT_WALL, 0L).coerceAtLeast(0L),
             stopAtElapsed = safeGetLong(prefs, KEY_STOP_AT_ELAPSED, 0L).coerceAtLeast(0L),
             stopAfterRoute = safeGetBoolean(prefs, KEY_STOP_AFTER_ROUTE, false),
-            routeEnabled = routeEnabled,
+            routeEnabled = routeEnabled && cleanMode(safeGetString(prefs, "fuzzy_mode").orEmpty(), workMode).isEmpty(),
             routeStartInputLat = routeStartInputLat,
             routeStartInputLng = routeStartInputLng,
             routeEndInputLat = routeEndInputLat,
@@ -670,6 +697,9 @@ object ConfigManager {
             routePaused = safeGetBoolean(prefs, "route_paused", false),
             routeRate = Playback.rate(safeGetFloat(prefs, "route_rate", 1f)),
             routeOffsetMs = safeGetLong(prefs, "route_offset_ms", 0L).coerceIn(0L, Playback.MAX_OFFSET),
+            fuzzyMode = cleanMode(safeGetString(prefs, "fuzzy_mode", "").orEmpty(), workMode),
+            fuzzyRadius = cleanRadius(safeGetLong(prefs, "fuzzy_radius", 1000L)),
+            fuzzySalt = safeGetLong(prefs, "fuzzy_salt", 0L).coerceAtLeast(0L),
             updatedAt = safeGetLong(prefs, KEY_UPDATED_AT, 0L),
             configVersion = safeGetLong(prefs, KEY_CONFIG_VERSION, 0L)
         )
