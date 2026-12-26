@@ -15,6 +15,9 @@ import org.xml.sax.helpers.DefaultHandler
 object GpxKmlCodec {
     const val MAX_BYTES = 2 * 1024 * 1024
     const val MAX_POINTS = 2000
+    private const val MAX_ELEMENTS = 32_768
+    private const val MAX_COORDINATE_TEXT = 512 * 1024
+    private const val MAX_TUPLES = MAX_POINTS * 2
     private val decimal = Regex("""[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?""")
     private val tuple = Regex("""\S+""")
 
@@ -42,13 +45,19 @@ object GpxKmlCodec {
         val points = ArrayList<LatLng>()
         private val stack = ArrayList<String>()
         private var coordinates: StringBuilder? = null
+        private var elements = 0
+        private var tupleCount = 0
 
         override fun resolveEntity(publicId: String?, systemId: String?): InputSource {
             throw SAXException("External entities disabled")
         }
 
         override fun startElement(uri: String, localName: String, qName: String, attrs: Attributes) {
-            require(stack.size < 64 && coordinates == null)
+            require(++elements <= MAX_ELEMENTS && stack.size < 64 && coordinates == null)
+            require(localName.length <= 256 && attrs.length <= 64)
+            for (i in 0 until attrs.length) {
+                require(attrs.getLocalName(i).length <= 256 && attrs.getValue(i).length <= 4096)
+            }
             val parent = stack.lastOrNull()
             stack.add(localName)
             if (parent == null) require(localName == "gpx" || (!gpxOnly && localName == "kml"))
@@ -62,14 +71,19 @@ object GpxKmlCodec {
         }
 
         override fun characters(ch: CharArray, start: Int, length: Int) {
-            coordinates?.append(ch, start, length)
+            val target = coordinates ?: return
+            require(target.length + length <= MAX_COORDINATE_TEXT)
+            target.append(ch, start, length)
         }
 
         override fun endElement(uri: String, localName: String, qName: String) {
             coordinates?.let { text ->
                 for (match in tuple.findAll(text)) {
+                    require(++tupleCount <= MAX_TUPLES && match.range.last - match.range.first + 1 <= 194)
                     val fields = match.value.split(',', limit = 4)
-                    if (fields.size in 2..3) add(fields[1], fields[0])
+                    if (fields.size == 2 || (fields.size == 3 && number(fields[2]) != null)) {
+                        add(fields[1], fields[0])
+                    }
                 }
                 coordinates = null
             }
@@ -77,7 +91,8 @@ object GpxKmlCodec {
         }
 
         private fun number(raw: String?): Double? =
-            raw?.trim()?.takeIf { it.length <= 64 && decimal.matches(it) }?.toDoubleOrNull()
+            raw?.trim()?.takeIf { it.length <= 64 && decimal.matches(it) }
+                ?.toDoubleOrNull()?.takeIf { it.isFinite() }
 
         private fun add(latitude: String?, longitude: String?) {
             val lat = number(latitude)

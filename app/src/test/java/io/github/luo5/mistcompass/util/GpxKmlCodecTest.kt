@@ -79,4 +79,29 @@ class GpxKmlCodecTest {
             GpxKmlCodec.exportRecorded(List(5001) { points.first() })
         }
     }
+
+    @Test fun utf8InvalidBytesAndOversizedFieldsAreRejected() {
+        val fixes = """<wpt lat="1" lon="2"/><wpt lat="-3" lon="4"/>"""
+        val malformed = "<gpx><name>".toByteArray() + byteArrayOf(0xc3.toByte()) +
+            "</name>$fixes</gpx>".toByteArray()
+        assertThrows(IllegalArgumentException::class.java) { GpxKmlCodec.parse(malformed) }
+        assertEquals(points, parse("<gpx><name>路线</name>$fixes</gpx>"))
+        assertThrows(IllegalArgumentException::class.java) {
+            parse("<gpx creator='${"x".repeat(4097)}'>$fixes</gpx>")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            parse("<gpx>${"<name/>".repeat(32768)}$fixes</gpx>")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            parse("<kml><LineString><coordinates>2,1${" ".repeat(524288)}4,-3</coordinates></LineString></kml>")
+        }
+    }
+
+    @Test fun decimalOverflowIsDiscardedOrRejectedByStrictImport() {
+        val gpx = """<gpx><wpt lat="1" lon="2"/><wpt lat="1e999" lon="4"/><wpt lat="-3" lon="4"/></gpx>"""
+        assertEquals(points, parse(gpx))
+        assertThrows(IllegalArgumentException::class.java) { GpxKmlCodec.parse(gpx.toByteArray(), gpxOnly = true) }
+        val kml = "<kml><LineString><coordinates>2,1 1,2,NaN 4,-3,10</coordinates></LineString></kml>"
+        assertEquals(points, parse(kml))
+    }
 }

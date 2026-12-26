@@ -24,9 +24,9 @@ object DiagnosticsBundleBuilder {
         notifications: Boolean,
         consent: Boolean
     ): String {
-        val safeVersion = version.takeIf { versionPattern.matches(it) } ?: "unknown"
+        val safeVersion = version.takeIf { it.length in 5..11 && versionPattern.matches(it) } ?: "unknown"
         val safeSdk = sdk.takeIf { it in 29..99 }?.toString() ?: "unknown"
-        val safeAbi = abi.takeIf { it in knownAbis } ?: "unknown"
+        val safeAbi = abi.takeIf { it.length in 3..11 && it in knownAbis } ?: "unknown"
         val enhanced = config.workMode == ConfigManager.WorkMode.LSPOSED
         val fuzzy = enhanced && (config.fuzzyMode == "CIRCLE_ANCHOR" ||
             config.fuzzyMode == "GRID_QUANTIZE" || config.policies.values.any { it.kind == Kind.FUZZY_PRIVACY })

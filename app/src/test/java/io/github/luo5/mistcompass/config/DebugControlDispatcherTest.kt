@@ -28,6 +28,25 @@ class DebugControlDispatcherTest {
         method: String, fields: Map<String, String> = emptyMap(), arg: String? = null, cfg: MockConfig = config
     ) = DebugControlDispatcher.prepare(method, fields, arg, cfg, 10000L, 5000L)
 
+    @Test fun rejectOversizedNamesNonScalarFieldsAndExtremeEnvelopes() {
+        val huge = "0".repeat(100000)
+        for (method in listOf("set_point\u0000", huge, "set_route_gpx\n")) {
+            assertThrows(IllegalArgumentException::class.java) { prepare(method) }
+        }
+        for (key in listOf("lat ", "Lng", huge, "\u0000")) {
+            assertThrows(IllegalArgumentException::class.java) { prepare("set_point", point + (key to "1")) }
+        }
+        for (bad in listOf(null, true, listOf("1"), byteArrayOf(1), 1.toBigDecimal(), huge)) {
+            assertThrows(IllegalArgumentException::class.java) { DebugControlDispatcher.pointField("lat", bad) }
+        }
+        for (count in listOf(-1, 0, 1, 4, Int.MAX_VALUE)) {
+            assertThrows(IllegalArgumentException::class.java) { DebugControlDispatcher.checkEnvelope("set_point", count, null) }
+        }
+        assertThrows(IllegalArgumentException::class.java) { prepare("set_route_gpx", arg = huge) }
+        assertThrows(IllegalArgumentException::class.java) { prepare("set_point", point + ("crs" to huge)) }
+        assertEquals("2.5", DebugControlDispatcher.pointField("lng", 2.5))
+    }
+
     @Test fun exactCallerAndBothLocalChoicesAreRequired() {
         for (uid in listOf(-1, 0, 1, 1000, 2000, 2001, 9999, 10000, 100000, 102000, 110000, Int.MAX_VALUE)) {
             val permitted = uid == 0 || uid == 2000

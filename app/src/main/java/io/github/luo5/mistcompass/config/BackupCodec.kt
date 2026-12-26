@@ -14,10 +14,15 @@ import org.json.JSONObject
 object BackupCodec {
     const val MAX_BYTES = 512 * 1024
     private const val MAX_ITEMS = 64
+    private const val MAX_NODES = 16_384
+    private const val MAX_ROUTE_LENGTH = 120_000
+    private const val MAX_POLICY_LENGTH = AppPolicyResolver.MAX_POLICIES * 384
+    private const val MAX_PACKAGES = 512
+    private val scalar = Regex("""true|false|null|-?(?:0|[1-9][0-9]{0,63})(?:\.[0-9]{1,64})?(?:[eE][+-]?[0-9]{1,4})?""")
     data class Result(val items: Map<String, MockConfig>, val filtered: Int)
 
     private fun name(value: String) = value.trim().also {
-        require(it.length in 1..64 && it.none(Char::isISOControl))
+        require(it.length in 1..64 && it.none(Char::isISOControl) && Charsets.UTF_8.newEncoder().canEncode(it))
     }
 
     fun encode(items: Map<String, MockConfig>): String {
@@ -26,9 +31,13 @@ object BackupCodec {
         val names = mutableSetOf<String>()
         var bytes = 0
         for ((rawName, raw) in items) {
+            require(rawName.length <= 256)
             val key = name(rawName)
             require(names.add(key))
-            val item = fields(ConfigManager.normalizeConfig(raw)).put("name", key)
+            require(raw.targetPackages.size <= MAX_PACKAGES && raw.targetPackages.all { it.length <= 255 })
+            require(raw.routePath.length <= MAX_ROUTE_LENGTH && raw.appPolicies.length <= MAX_POLICY_LENGTH)
+            val allowed = RestrictedPackages.filterAllowed(raw.targetPackages).first - ConfigManager.MODULE_PACKAGE_NAME
+            val item = fields(ConfigManager.normalizeConfig(raw.copy(targetPackages = allowed))).put("name", key)
             bytes += item.toString().toByteArray().size
             require(bytes <= MAX_BYTES)
             profiles.put(item)
@@ -115,6 +124,7 @@ object BackupCodec {
         fun flag(key: String, default: Boolean = false) = item.opt(key) as? Boolean ?: default
         val packages = linkedSetOf<String>()
         item.optJSONArray("targetPackages")?.let { array ->
+            require(array.length() <= MAX_PACKAGES)
             for (i in 0 until array.length()) {
                 val pkg = (array.opt(i) as? String)?.trim() ?: continue
                 if (pkg.length <= 255 && pkg != ConfigManager.MODULE_PACKAGE_NAME) packages.add(pkg)
@@ -158,7 +168,7 @@ object BackupCodec {
     // grammar and nesting before passing untrusted documents to its recursive parser.
     private class JsonSyntax(private val text: String) {
         private var index = 0
-        private val scalar = Regex("""true|false|null|-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?""")
+        private var nodes = 0
 
         fun check() {
             value(0)
@@ -177,22 +187,36 @@ object BackupCodec {
             return true
         }
 
-        private fun string() {
+        private fun string(limit: Int) {
             require(take('"'))
+            var length = 0
+            var expectingLow = false
             while (true) {
-                val c = text[index++]
-                if (c == '"') return
-                require(c >= ' ')
+                var c = text[index++]
+                if (c == '"') {
+                    require(!expectingLow)
+                    return
+                }
+                require(c >= ' ' && ++length <= limit)
                 if (c == '\\') {
                     val escaped = text[index++]
-                    if (escaped == 'u') repeat(4) { require(text[index++].digitToIntOrNull(16) != null) }
-                    else require(escaped in "\"\\/bfnrt")
+                    if (escaped == 'u') {
+                        var code = 0
+                        repeat(4) {
+                            val digit = text[index++]
+                            require(digit in "0123456789abcdefABCDEF")
+                            code = code * 16 + digit.digitToInt(16)
+                        }
+                        c = code.toChar()
+                    } else require(escaped in "\"\\/bfnrt")
                 }
+                require(c.isLowSurrogate() == expectingLow)
+                expectingLow = c.isHighSurrogate()
             }
         }
 
-        private fun value(depth: Int) {
-            require(depth <= 8)
+        private fun value(depth: Int, stringLimit: Int = 1024) {
+            require(depth <= 8 && ++nodes <= MAX_NODES)
             skipSpaces()
             when (text[index]) {
                 '{' -> {
@@ -202,9 +226,16 @@ object BackupCodec {
                     do {
                         skipSpaces()
                         val start = index
-                        string()
-                        require(keys.add(org.json.JSONTokener(text.substring(start, index)).nextValue() as String) && take(':'))
-                        value(depth + 1)
+                        string(64)
+                        val key = org.json.JSONTokener(text.substring(start, index)).nextValue() as String
+                        require(keys.add(key) && take(':'))
+                        val limit = when (key) {
+                            "routePath" -> MAX_ROUTE_LENGTH
+                            "appPolicies" -> MAX_POLICY_LENGTH
+                            "name" -> 256
+                            else -> 1024
+                        }
+                        value(depth + 1, limit)
                     } while (take(','))
                     require(take('}'))
                 }
@@ -214,10 +245,14 @@ object BackupCodec {
                     do { value(depth + 1) } while (take(','))
                     require(take(']'))
                 }
-                '"' -> string()
+                '"' -> string(stringLimit)
                 else -> {
                     val match = requireNotNull(scalar.matchAt(text, index))
-                    require(match.value.length <= 64)
+                    val token = match.value
+                    require(token.length <= 64)
+                    if (token[0] == '-' || token[0] in '0'..'9') {
+                        require(token.toDoubleOrNull()?.isFinite() == true)
+                    }
                     index = match.range.last + 1
                 }
             }

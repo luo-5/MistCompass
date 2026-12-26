@@ -72,4 +72,23 @@ class CoordinateTextParserTest {
             assertTrue(sample.bearingAccuracyDegrees in 0f..180f)
         }
     }
+
+    @Test fun boundedCoordinateAndWhitespaceFields() {
+        val expected = LatLng(1.0, 2.0)
+        assertEquals(expected, parse("1" + " ".repeat(4094) + "2")?.point)
+        assertNull(parse("1" + " ".repeat(4095) + "2"))
+        assertNull(parse("1" + "0".repeat(100) + "e-100,2"))
+        assertNull(parse("geo:1,2;u=" + "1".repeat(128)))
+        assertEquals(expected, parse("""1°0'0"N${" ".repeat(3000)}2°0'0"E""")?.point)
+        assertNull(parse("""1°0'0"N${" ".repeat(3000)}2°0'0"Q"""))
+    }
+
+    @Test fun markerQueriesRejectInvalidEncodingAndExcessiveParameters() {
+        val base = "https://osm.org/?mlat=1&mlon=2"
+        assertEquals(LatLng(1.0, 2.0), parse(base + "&label=home")?.point)
+        assertNull(parse(base + "&label=%C3"))
+        assertNull(parse(base + "&a=1".repeat(63)))
+        assertNull(parse("geo:1,2?label=\u0000"))
+        assertNull(parse("https://osm.org/#map=12/1e3000/2"))
+    }
 }

@@ -74,4 +74,24 @@ class MapTileValidatorTest {
         assertFalse(MapTileValidator.isSafeTileRequestUrl("https://192.168.1.1/1/2/3.png"))
         assertTrue(MapTileValidator.isSafeTileRequestUrl("https://tile.openstreetmap.org/15/26979/12412.png"))
     }
+
+    @Test fun templatesAndExpandedRequestsHaveSeparateBounds() {
+        val template = "https://tiles.example.org/{z}/{x}/{y}.png?style="
+        val request = "https://tiles.example.org/15/12345/23456.png?style="
+        assertTrue(MapTileValidator.isValidCustomTemplate(template.padEnd(2048, 'a')))
+        assertFalse(MapTileValidator.isValidCustomTemplate(template.padEnd(2049, 'a')))
+        assertTrue(MapTileValidator.isSafeTileRequestUrl(request.padEnd(4096, 'a')))
+        assertFalse(MapTileValidator.isSafeTileRequestUrl(request.padEnd(4097, 'a')))
+    }
+
+    @Test fun requireQualifiedHostBoundedLabelsAndValidPorts() {
+        fun accepted(host: String) = MapTileValidator.isValidCustomTemplate("https://$host/{z}/{x}/{y}.png")
+        assertTrue(accepted("tiles.example.org:443"))
+        assertTrue(accepted("a".repeat(63) + ".example.org"))
+        assertFalse(accepted("a".repeat(64) + ".example.org"))
+        assertFalse(accepted("tiles"))
+        assertFalse(accepted("tiles.example.org:"))
+        assertFalse(accepted("tiles.example.org:0"))
+        assertFalse(accepted("tiles.example.org:65536"))
+    }
 }

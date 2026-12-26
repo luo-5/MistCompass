@@ -26,6 +26,18 @@ class DiagnosticsBundleBuilderTest {
         config, runtime, version, sdk, abi, worldReadable = true, notifications = false, consent = true
     )
 
+    @Test fun arbitraryImportedTextAndOversizeMetadataNeverAddReportFields() {
+        val expected = report(version = "", abi = "")
+        for (secret in listOf("\r\nlocation=45.6789", "\u0000pkg=private", "A".repeat(150000))) {
+            val cfg = MockConfig(appPolicies = secret, routePath = secret, fuzzyMode = secret,
+                fuzzySalt = Long.MAX_VALUE, joystickElapsed = Long.MAX_VALUE, joystickBearing = 77.88f)
+            assertEquals(expected, report(cfg, version = secret, abi = secret))
+        }
+        for (abi in listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64", "riscv64")) {
+            assertTrue("abi=$abi\n" in report(abi = abi))
+        }
+    }
+
     @Test
     fun outputUsesOnlyOrderedWhitelistedFields() {
         assertEquals(

@@ -85,4 +85,48 @@ class BackupCodecTest {
         assertThrows(IllegalArgumentException::class.java) { BackupCodec.decode(ByteArray(BackupCodec.MAX_BYTES + 1)) }
         assertThrows(IllegalArgumentException::class.java) { BackupCodec.encode((0..64).associate { "$it" to MockConfig() }) }
     }
+
+    @Test fun strictUtf8AndEscapedUnicodeNamesRoundTrip() {
+        val valid = """{"schemaVersion":1,"profiles":[{"name":"\uD83D\uDCCD"}]}"""
+        assertEquals("📍", decode("\uFEFF$valid").items.keys.single())
+        val malformed = valid.replace("\\uD83D\\uDCCD", "\\uD83D")
+        assertThrows(IllegalArgumentException::class.java) { decode(malformed) }
+        val prefix = """{"schemaVersion":1,"profiles":[{"name":"""".toByteArray()
+        val suffix = """"}]}""".toByteArray()
+        assertThrows(IllegalArgumentException::class.java) {
+            BackupCodec.decode(prefix + byteArrayOf(0xc3.toByte()) + suffix)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            BackupCodec.encode(mapOf("\uD800" to MockConfig()))
+        }
+    }
+
+    @Test fun boundedFieldsNumbersAndTotalValues() {
+        fun wrapped(field: String) = """{"schemaVersion":1,"profiles":[{"name":"A",$field}]}"""
+        for (extra in listOf(
+            """"inputLat":1e999""",
+            """"inputLng":${"9".repeat(65)}""",
+            """"routePath":"${"x".repeat(120001)}"""",
+            """"appPolicies":"${"a".repeat(24577)}"""",
+            """"${"x".repeat(65)}":true""",
+            """"other":[${"0,".repeat(16384)}0]"""
+        )) assertThrows(IllegalArgumentException::class.java) { decode(wrapped(extra)) }
+    }
+
+    @Test fun maximumProfileBatchKeepsUtf8AndAllPackageExclusions() {
+        val targets = (1..200).map { "org.example.test$it" }.toSet()
+        val restricted = RestrictedPackages.ALL
+        val profiles = (1..64).associate { "场景$it" to MockConfig(
+            workMode = WorkMode.LSPOSED, globalMode = it % 2 == 0,
+            targetPackages = restricted + ConfigManager.MODULE_PACKAGE_NAME + targets,
+            appPolicies = restricted.joinToString("\n") { name -> "$name|FIXED_POINT|1.0|2.0|1000" }
+        ) }
+        val loaded = decode(BackupCodec.encode(profiles))
+        assertEquals(64, loaded.items.size)
+        for (item in loaded.items.values) {
+            assertTrue(item.policies.isEmpty())
+            assertEquals(targets, item.targetPackages)
+            assertFalse(item.enabled)
+        }
+    }
 }

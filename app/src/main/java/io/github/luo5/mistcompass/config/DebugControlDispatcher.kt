@@ -28,23 +28,34 @@ object DebugControlDispatcher {
         if (!consent || !optIn) throw SecurityException()
     }
 
+    internal fun checkEnvelope(method: String, count: Int, arg: String?) {
+        require(method.length in 1..13)
+        when (method) {
+            "set_point" -> require(count in 2..3 && arg == null)
+            "set_route_gpx" -> require(count == 0 && arg != null && arg.length in 4..MAX_ENCODED && arg.length % 4 == 0)
+            "start", "stop", "get_status" -> require(count == 0 && arg == null)
+            else -> throw IllegalArgumentException()
+        }
+    }
+
+    internal fun pointField(key: String, value: Any?): String {
+        require(key.length == 3 && key in pointKeys)
+        require(value is String || value is Int || value is Long || value is Float || value is Double)
+        return value.toString().also { require(it.length in 1..64) }
+    }
+
     fun prepare(
         method: String, fields: Map<String, String>, arg: String?, config: MockConfig,
         wall: Long, elapsed: Long
     ): MockConfig {
+        checkEnvelope(method, fields.size, arg)
         val candidate = when (method) {
             "set_point" -> {
-                require(arg == null && fields.keys.all { it in pointKeys })
+                fields.forEach { (key, value) -> pointField(key, value) }
                 setPoint(fields, config)
             }
-            "set_route_gpx" -> {
-                require(fields.isEmpty() && arg != null)
-                setRoute(arg, config, wall, elapsed)
-            }
-            "start", "stop", "get_status" -> {
-                require(fields.isEmpty() && arg == null)
-                config
-            }
+            "set_route_gpx" -> setRoute(requireNotNull(arg), config, wall, elapsed)
+            "start", "stop", "get_status" -> config
             else -> throw IllegalArgumentException()
         }
         val (allowed, _) = RestrictedPackages.filterAllowed(candidate.targetPackages)
@@ -87,7 +98,6 @@ object DebugControlDispatcher {
     }
 
     private fun setRoute(arg: String, config: MockConfig, wall: Long, elapsed: Long): MockConfig {
-        require(arg.length in 4..MAX_ENCODED && arg.length % 4 == 0)
         val bytes = Base64.getDecoder().decode(arg)
         require(bytes.size <= MAX_BYTES && Base64.getEncoder().encodeToString(bytes) == arg)
         val points = GpxKmlCodec.parse(bytes, gpxOnly = true)

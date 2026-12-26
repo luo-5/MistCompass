@@ -11,7 +11,6 @@ import android.os.Bundle
 import android.os.Process
 import android.os.SystemClock
 import io.github.luo5.mistcompass.config.AutoStop
-import io.github.luo5.mistcompass.config.ConfigManager
 import io.github.luo5.mistcompass.config.ConfigManager.AppConfigStore
 import io.github.luo5.mistcompass.config.DebugControlDispatcher
 import io.github.luo5.mistcompass.config.DebugControlSettings
@@ -42,14 +41,13 @@ class DebugControlProvider : ContentProvider() {
 
     private fun execute(method: String, arg: String?, extras: Bundle?): Bundle {
         val app = requireNotNull(context).applicationContext
+        DebugControlDispatcher.checkEnvelope(method, extras?.size() ?: 0, arg)
         val fields = mutableMapOf<String, String>()
         if (extras != null) {
-            require(extras.size() <= 3)
             for (key in extras.keySet()) {
                 @Suppress("DEPRECATION")
                 val value = extras.get(key)
-                require(value is String || value is Number)
-                fields[key] = value.toString()
+                fields[key] = DebugControlDispatcher.pointField(key, value)
             }
         }
         val wall = System.currentTimeMillis()
@@ -60,8 +58,7 @@ class DebugControlProvider : ContentProvider() {
         val next = DebugControlDispatcher.prepare(method, fields, arg, saved, wall, elapsed)
         val ok = when (method) {
             "get_status" -> true
-            "start" -> if (next.enabled && (next.workMode == ConfigManager.WorkMode.LSPOSED ||
-                StandaloneLocationService.isRunning)) true else SimulationControl.setEnabled(app, true)
+            "start" -> SimulationControl.setEnabled(app, true)
             "stop" -> SimulationControl.setEnabled(app, false)
             "set_point", "set_route_gpx" -> AppConfigStore.save(app, next)
             else -> false
