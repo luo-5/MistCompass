@@ -48,8 +48,6 @@
     <string name="title_add_favorite">收藏位置</string>
     <string name="hint_favorite_name">名称（如：公司 / 家里）</string>
     <string name="title_manage_favorites">常用地点管理</string>
-    <string name="title_delete_favorite">删除收藏</string>
-    <string name="msg_delete_favorite_confirm">确定删除「%1$s」吗？</string>
     <string name="msg_favorites_empty">暂无收藏地点，可在主页或地图上添加</string>
     <string name="action_apply">使用位置</string>
     <string name="action_delete">删除</string>
@@ -59,7 +57,6 @@
     <string name="tile_custom">自定义源</string>
     <string name="tile_osm_wgs84">OSM地图</string>
     <string name="btn_jump_coords">输坐标</string>
-    <string name="title_jump_coords">输入坐标</string>
     <string name="hint_jump_coords">纬度, 经度（如 31.239663, 121.499763）</string>
     <string name="btn_confirm_map_pick">使用此位置</string>
 
@@ -72,7 +69,6 @@
     <string name="route_loop_loop">循环</string>
     <string name="btn_reset_route_timer">从起点重新开始</string>
     <string name="msg_invalid_route_coords">起点或终点坐标不对</string>
-    <string name="msg_route_reset">已回到起点并重新开始</string>
 
     <string name="preview_wgs84_prefix">实际 GPS 坐标 (WGS-84)</string>
     <string name="preview_invalid">请输入正确的纬度 (-90~90) 和经度 (-180~180)</string>
@@ -105,7 +101,6 @@
     <string name="map_custom_help">请输入合法授权的 HTTPS 瓦片模板 URL，须包含 {z}、{x}、{y}（可选 {s}）：</string>
     <string name="map_custom_title">自定义瓦片 URL 模板</string>
     <string name="clear">清除</string>
-    <string name="map_cleared">已清除自定义瓦片源，切回 OSM</string>
     <string name="save_apply">保存并应用</string>
     <string name="map_invalid">URL 须为外部安全 https:// 模板并包含 {z} {x} {y}</string>
     <string name="map_gcj">GCJ-02: %1$.6f, %2$.6f</string>
@@ -127,8 +122,7 @@
     <string name="coordinates_copied">已复制坐标</string>
     <string name="favorite_added">已收藏地点</string>
     <string name="route_swapped">已交换起点和终点</string>
-    <string name="route_restarted">已回到起点</string>
-    <string name="apps_loading">正在读取应用列表...</string>
+    <string name="apps_loading">正在读取应用列表…</string>
     <string name="scope_updated">应用范围已更新</string>
     <string name="manual_show">▸ 手动输入包名</string>
     <string name="manual_hide">▾ 收起包名输入</string>
@@ -142,7 +136,7 @@
     <string name="scope_count">已选 %1$d 个应用</string>
     <string name="favorite_applied">已填入：%1$s</string>
     <string name="progress_zero">进度 0%</string>
-    <string name="position_empty">当前位置: --, --</string>
+    <string name="position_empty">当前位置: —, —</string>
     <string name="route_arrived">进度 100% · 已到达终点</string>
     <string name="route_progress">进度 %1$.0f%%</string>
     <string name="position_live">当前位置: %1$.6f, %2$.6f</string>
@@ -165,7 +159,7 @@
     <string name="standalone_resumed">独立模式已恢复启动</string>
     <string name="service_idle">配置已开启，但独立定位服务当前未运行</string>
     <string name="start_now">立即启动</string>
-    <string name="about_version">版本 v%1$s (%2$s)</string>
+    <string name="about_version">版本 v%1$s (%2$d)</string>
     <string name="view_exclusions">查看内置敏感应用排除清单（%1$d 项）</string>
     <string name="exclusions_title">内置敏感应用排除清单（%1$d 项）</string>
     <string name="disclaimer">免责声明</string>
@@ -187,7 +181,7 @@
     <string name="notification_speed">轨迹仿真中 · %1$.1f m/s</string>
     <string name="notification_running">晨雾罗盘 · 独立模式运行中</string>
     <string name="notification_stop">停止</string>
-    <string name="about_license">Copyright (C) 2026 luo-5\n开源许可证：GNU GPL-3.0-only</string>
+    <string name="about_license">Copyright © 2026 luo-5\n开源许可证：GNU GPL-3.0-only</string>
     <string name="about_repository">仓库地址：https://github.com/luo-5/MistCompass</string>
     <string name="about_legal">法律条款与开源声明</string>
     <string name="about_offline">以下条款全文均内置于安装包，可离线随时查阅</string>
@@ -452,4 +446,9 @@
     <string name="adb_title">开发者 ADB 调试控制</string>
     <string name="adb_switch">允许本机 Shell 或 Root 调试</string>
     <string name="adb_explanation">默认关闭。开启后，已授权的本机 Shell 或 Root 可设置模拟坐标、载入 GPX、启动或停止模拟并读取状态摘要。</string>
+
+    <string name="diag_failed">无法读取自检状态，请重试</string>
+
+    <string name="route_no_eta">— km / —</string>
+    <string name="route_no_speed">—° / — km/h</string>
 </resources>

@@ -32,9 +32,8 @@
             android:background="@drawable/bg_glass_pill"
             android:paddingHorizontal="6dp"
             android:paddingVertical="1dp"
-            android:text="GCJ02"
             android:textColor="@color/sky_deep"
-            android:textSize="10sp"
+            android:textSize="12sp"
             android:textStyle="bold" />
 
         <com.google.android.material.button.MaterialButton
@@ -77,7 +76,9 @@
             android:maxLength="512"
             android:minHeight="48dp"
             android:singleLine="true"
-            android:textSize="13sp" />
+            android:textSize="13sp"
+            android:importantForAutofill="no"
+            android:inputType="textNoSuggestions" />
 
         <com.google.android.material.checkbox.MaterialCheckBox
             android:id="@+id/favPin"

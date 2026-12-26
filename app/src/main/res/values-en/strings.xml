@@ -26,7 +26,7 @@
     <string name="title_app_picker">Select apps</string>
     <string name="hint_app_search">Search by app or package name</string>
     <string name="label_show_system_apps">Show system apps</string>
-    <string name="label_selected_count">%1$d selected</string>
+    <string name="label_selected_count">Selected · %1$d</string>
     <string name="msg_empty_apps">No matching apps</string>
     <string name="msg_app_list_load_failed">Could not load apps. Tap to retry.</string>
     <string name="btn_confirm">OK</string>
@@ -44,8 +44,6 @@
     <string name="title_add_favorite">Save location</string>
     <string name="hint_favorite_name">Name (e.g. Work or Home)</string>
     <string name="title_manage_favorites">Manage favorites</string>
-    <string name="title_delete_favorite">Delete favorite</string>
-    <string name="msg_delete_favorite_confirm">Delete “%1$s”?</string>
     <string name="msg_favorites_empty">No favorites yet. Add a location here or on the map.</string>
     <string name="action_apply">Apply</string>
     <string name="action_delete">Delete</string>
@@ -54,7 +52,6 @@
     <string name="tile_custom">Custom</string>
     <string name="tile_osm_wgs84">OSM</string>
     <string name="btn_jump_coords">Go to</string>
-    <string name="title_jump_coords">Enter coordinates</string>
     <string name="hint_jump_coords">Latitude, longitude (e.g. 31.239663, 121.499763)</string>
     <string name="btn_confirm_map_pick">Use this location</string>
     <string name="label_enable_route">Simulate route</string>
@@ -66,7 +63,6 @@
     <string name="route_loop_loop">Loop</string>
     <string name="btn_reset_route_timer">Restart from start</string>
     <string name="msg_invalid_route_coords">Check the start and end coordinates</string>
-    <string name="msg_route_reset">Route restarted</string>
     <string name="preview_wgs84_prefix">GPS coordinates (WGS-84)</string>
     <string name="preview_invalid">Enter latitude (−90 to 90) and longitude (−180 to 180)</string>
     <string name="section_multisource">Location privacy and parameters</string>
@@ -95,7 +91,6 @@
     <string name="map_custom_help">Enter an authorized HTTPS tile URL template with {z}, {x} and {y}. The {s} placeholder is optional.</string>
     <string name="map_custom_title">Custom tile URL template</string>
     <string name="clear">Clear</string>
-    <string name="map_cleared">Custom source cleared. Using OSM.</string>
     <string name="save_apply">Save and apply</string>
     <string name="map_invalid">Use a public HTTPS template with {z}, {x} and {y}</string>
     <string name="map_gcj">GCJ-02: %1$.6f, %2$.6f</string>
@@ -117,7 +112,6 @@
     <string name="coordinates_copied">Coordinates copied</string>
     <string name="favorite_added">Location saved</string>
     <string name="route_swapped">Start and end swapped</string>
-    <string name="route_restarted">Back at the start</string>
     <string name="apps_loading">Loading apps…</string>
     <string name="scope_updated">App scope updated</string>
     <string name="manual_show">▸ Enter package names</string>
@@ -129,10 +123,10 @@
     <string name="mode_point">Fixed point</string>
     <string name="scope_standalone">Global test</string>
     <string name="scope_all">All apps</string>
-    <string name="scope_count">%1$d selected</string>
+    <string name="scope_count">Selected · %1$d</string>
     <string name="favorite_applied">Using %1$s</string>
     <string name="progress_zero">Progress 0%</string>
-    <string name="position_empty">Position: --, --</string>
+    <string name="position_empty">Position: —, —</string>
     <string name="route_arrived">Progress 100% · Arrived</string>
     <string name="route_progress">Progress %1$.0f%%</string>
     <string name="position_live">Position: %1$.6f, %2$.6f</string>
@@ -155,7 +149,7 @@
     <string name="standalone_resumed">Standalone mode resumed</string>
     <string name="service_idle">Simulation is enabled but the standalone service is stopped</string>
     <string name="start_now">Start now</string>
-    <string name="about_version">Version %1$s (%2$s)</string>
+    <string name="about_version">Version %1$s (%2$d)</string>
     <string name="view_exclusions">View excluded apps (%1$d)</string>
     <string name="exclusions_title">Excluded apps (%1$d)</string>
     <string name="disclaimer">Disclaimer</string>
@@ -177,7 +171,7 @@
     <string name="notification_speed">Route · %1$.1f m/s</string>
     <string name="notification_running">MistCompass · Standalone mode</string>
     <string name="notification_stop">Stop</string>
-    <string name="about_license">Copyright (C) 2026 luo-5\nLicense: GNU GPL-3.0-only</string>
+    <string name="about_license">Copyright © 2026 luo-5\nLicense: GNU GPL-3.0-only</string>
     <string name="about_repository">Repository: https://github.com/luo-5/MistCompass</string>
     <string name="about_legal">Legal information and credits</string>
     <string name="about_offline">These documents are available offline in their original language.</string>
@@ -253,7 +247,7 @@
     <string name="app_cmb_pb">China Merchants Bank</string>
     <string name="app_com_chinamworld_main">China Construction Bank</string>
     <string name="app_com_android_bankabc">Agricultural Bank of China</string>
-    <string name="excluded_intro">In LSPosed mode these %1$d apps are excluded in the system hooks (including global mode) and in the app picker. They retain real locations and original network data.</string>
+    <string name="excluded_intro">In LSPosed mode, the system hooks and app picker always exclude these %1$d apps. They retain real locations and original network data even in global mode.</string>
     <string name="excluded_footer">Do not modify or repackage the project to remove these exclusions. Verified additions are welcome via GitHub pull request.</string>
     <string name="language">App language</string>
     <string name="language_system">System default</string>
@@ -311,7 +305,7 @@
     <string name="route_pause">Pause</string>
     <string name="route_resume">Resume</string>
     <string name="route_seek">Route progress</string>
-    <string name="route_info">%1$d points · %2$s×</string>
+    <string name="route_info">Points · %1$d · %2$s×</string>
     <string name="route_error">Check route format and coordinates (2 MB, 2000 points maximum)</string>
     <string name="document_saved">File saved</string>
     <string name="document_error">Could not read or write this document</string>
@@ -337,7 +331,7 @@
     <string name="profiles_import">Import JSON (replace matching names)</string>
     <string name="profiles_failure">Check the name, profile or file (up to 64 profiles, 512 KB total)</string>
     <string name="profiles_ok">Done</string>
-    <string name="profiles_summary">Imported %1$d profiles, filtered %2$d items</string>
+    <string name="profiles_summary">Profiles imported · %1$d / Items filtered · %2$d</string>
 
     <string name="strategy">Location strategy</string>
     <string name="strategy_fixed">Fixed point</string>
@@ -423,7 +417,7 @@
     <string name="record_blocked">Turn off simulation and wait for the service to stop</string>
     <string name="record_active">Stop track recording first</string>
     <string name="record_permission">Recording requires location and notifications. Check your system settings.</string>
-    <string name="record_loaded">Loaded %1$d points, including both endpoints</string>
+    <string name="record_loaded">Points loaded (including both endpoints) · %1$d</string>
     <string name="record_saved">GPX exported</string>
 
     <string name="recorder_title">Track recording</string>
@@ -436,10 +430,15 @@
     <string name="sky_copy">Copy NMEA sentences</string>
     <string name="sky_copied">Simulated sentences copied</string>
 
-    <string name="sky_summary">%1$d simulated satellites</string>
+    <string name="sky_summary">Simulated satellites · %1$d</string>
     <string name="sky_satellite">PRN %1$d, elevation %2$d°, azimuth %3$d°, SNR %4$d</string>
 
     <string name="adb_title">Developer ADB control</string>
     <string name="adb_switch">Allow local shell or root control</string>
     <string name="adb_explanation">Off by default. When enabled, the local shell or root can set simulated coordinates, load GPX, start or stop simulation and read a status summary.</string>
+
+    <string name="diag_failed">Unable to read diagnostics. Try again.</string>
+
+    <string name="route_no_eta">— km / —</string>
+    <string name="route_no_speed">—° / — km/h</string>
 </resources>

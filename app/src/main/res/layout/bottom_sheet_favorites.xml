@@ -65,7 +65,9 @@
             android:hint="@string/fav_search"
             android:minHeight="48dp"
             android:singleLine="true"
-            android:textSize="14sp" />
+            android:textSize="14sp"
+            android:importantForAutofill="no"
+            android:inputType="textNoSuggestions" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/clearFavorites"

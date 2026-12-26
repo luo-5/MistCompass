@@ -46,7 +46,8 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:minHeight="48dp"
-                android:hint="@string/geo_text" android:inputType="textMultiLine|textNoSuggestions" android:minLines="3" android:maxLength="16384" />
+                android:hint="@string/geo_text" android:inputType="textMultiLine|textNoSuggestions" android:minLines="3" android:maxLength="16384"
+                android:importantForAutofill="no" />
 
             <TextView
                 android:id="@+id/results"
@@ -120,7 +121,8 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:minHeight="48dp"
-                android:hint="@string/geo_precision" android:inputType="number" android:maxLength="2" />
+                android:hint="@string/geo_precision" android:inputType="number" android:maxLength="2"
+                android:importantForAutofill="no" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/encode"

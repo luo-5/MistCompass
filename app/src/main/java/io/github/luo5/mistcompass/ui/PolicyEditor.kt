@@ -79,9 +79,9 @@ class PolicyEditor(private val binding: ActivityMainBinding, val changed: () -> 
         policyPackage.setText(pkg)
         val policy = items[pkg] ?: Policy(Kind.FIXED_POINT)
         policyOptions.check(choices.getValue(policy.kind).first)
-        policyLat.setText(policy.lat.toString())
-        policyLng.setText(policy.lng.toString())
-        policyRadius.setText(policy.radius.toString())
+        policyLat.setText(java.lang.String.valueOf(policy.lat))
+        policyLng.setText(java.lang.String.valueOf(policy.lng))
+        policyRadius.setText(java.lang.String.valueOf(policy.radius))
         policyPackage.requestFocus()
     }
 

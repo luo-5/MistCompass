@@ -40,6 +40,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="center_vertical"
+                android:baselineAligned="false"
                 android:orientation="horizontal">
 
                 <ImageView
@@ -74,6 +75,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="3dp"
                         android:gravity="center_vertical"
+                        android:baselineAligned="false"
                         android:orientation="horizontal">
 
                         <TextView
@@ -230,6 +232,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="4dp"
                             android:gravity="bottom"
+                            android:baselineAligned="false"
                             android:orientation="horizontal">
 
                             <LinearLayout
@@ -465,6 +468,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="10dp"
+                            android:baselineAligned="false"
                             android:orientation="horizontal">
 
                             <com.google.android.material.textfield.TextInputLayout
@@ -484,7 +488,8 @@
                                     android:inputType="numberDecimal|numberSigned"
                                     android:singleLine="true"
                                     android:textColor="@color/text_bright"
-                                    android:textSize="13sp" />
+                                    android:textSize="13sp"
+                                    android:importantForAutofill="no" />
                             </com.google.android.material.textfield.TextInputLayout>
 
                             <com.google.android.material.textfield.TextInputLayout
@@ -504,7 +509,8 @@
                                     android:inputType="numberDecimal|numberSigned"
                                     android:singleLine="true"
                                     android:textColor="@color/text_bright"
-                                    android:textSize="13sp" />
+                                    android:textSize="13sp"
+                                    android:importantForAutofill="no" />
                             </com.google.android.material.textfield.TextInputLayout>
                         </LinearLayout>
 
@@ -525,6 +531,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
+                            android:baselineAligned="false"
                             android:orientation="horizontal">
 
                             <com.google.android.material.button.MaterialButton
@@ -616,7 +623,8 @@
                             android:hint="@string/stop_custom_hint"
                             android:inputType="number"
                             android:minHeight="48dp"
-                            android:visibility="gone" />
+                            android:visibility="gone"
+                            android:importantForAutofill="no" />
 
                         <com.google.android.material.materialswitch.MaterialSwitch
                             android:id="@+id/stopAfterRoute"
@@ -647,7 +655,9 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:minHeight="48dp"
-                            android:hint="@string/profiles_name" android:singleLine="true" android:maxLength="64" />
+                            android:hint="@string/profiles_name" android:singleLine="true" android:maxLength="64"
+                            android:importantForAutofill="no"
+                            android:inputType="textNoSuggestions" />
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/profileSave"
@@ -729,6 +739,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:gravity="center_vertical"
+                            android:baselineAligned="false"
                             android:orientation="horizontal">
 
                             <TextView
@@ -833,7 +844,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="4dp"
                             android:fontFamily="monospace"
-                            android:text="39.907328, 116.391242"
+                            tools:text="39.907328, 116.391242"
                             android:textColor="@color/text_bright"
                             android:textSize="13sp"
                             android:textStyle="bold" />
@@ -896,6 +907,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
                             android:gravity="bottom"
+                            android:baselineAligned="false"
                             android:orientation="horizontal">
 
                             <LinearLayout
@@ -913,58 +925,52 @@
                                     android:textSize="12sp"
                                     android:textStyle="bold" />
 
-                                <LinearLayout
+                                <GridLayout
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
                                     android:layout_marginTop="8dp"
-                                    android:orientation="horizontal">
+                                    android:columnCount="2">
 
-                                    <LinearLayout
+                                    <TextView
                                         android:layout_width="0dp"
+                                        android:layout_columnWeight="1"
+                                        android:layout_gravity="fill_horizontal"
                                         android:layout_height="wrap_content"
-                                        android:layout_weight="1"
-                                        android:orientation="vertical">
+                                        android:text="@string/route_eta"
+                                        android:textColor="@color/text_muted"
+                                        android:textSize="11sp" />
 
-                                        <TextView
-                                            android:layout_width="wrap_content"
-                                            android:layout_height="wrap_content"
-                                            android:text="@string/route_eta"
-                                            android:textColor="@color/text_muted"
-                                            android:textSize="11sp" />
-
-                                        <TextView
-                                            android:id="@+id/tvRouteDistanceEta"
-                                            android:layout_width="wrap_content"
-                                            android:layout_height="wrap_content"
-                                            android:text="-- km / --"
-                                            android:textColor="@color/text_bright"
-                                            android:textSize="12sp"
-                                            android:textStyle="bold" />
-                                    </LinearLayout>
-
-                                    <LinearLayout
+                                    <TextView
                                         android:layout_width="0dp"
+                                        android:layout_columnWeight="1"
+                                        android:layout_gravity="fill_horizontal"
                                         android:layout_height="wrap_content"
-                                        android:layout_weight="1"
-                                        android:orientation="vertical">
+                                        android:text="@string/route_heading"
+                                        android:textColor="@color/text_muted"
+                                        android:textSize="11sp" />
 
-                                        <TextView
-                                            android:layout_width="wrap_content"
-                                            android:layout_height="wrap_content"
-                                            android:text="@string/route_heading"
-                                            android:textColor="@color/text_muted"
-                                            android:textSize="11sp" />
+                                    <TextView
+                                        android:id="@+id/tvRouteDistanceEta"
+                                        android:layout_width="0dp"
+                                        android:layout_columnWeight="1"
+                                        android:layout_gravity="fill_horizontal"
+                                        android:layout_height="wrap_content"
+                                        android:text="@string/route_no_eta"
+                                        android:textColor="@color/text_bright"
+                                        android:textSize="12sp"
+                                        android:textStyle="bold" />
 
-                                        <TextView
-                                            android:id="@+id/tvRouteBearingSpeed"
-                                            android:layout_width="wrap_content"
-                                            android:layout_height="wrap_content"
-                                            android:text="--° / -- km/h"
-                                            android:textColor="@color/text_bright"
-                                            android:textSize="12sp"
-                                            android:textStyle="bold" />
-                                    </LinearLayout>
-                                </LinearLayout>
+                                    <TextView
+                                        android:id="@+id/tvRouteBearingSpeed"
+                                        android:layout_width="0dp"
+                                        android:layout_columnWeight="1"
+                                        android:layout_gravity="fill_horizontal"
+                                        android:layout_height="wrap_content"
+                                        android:text="@string/route_no_speed"
+                                        android:textColor="@color/text_bright"
+                                        android:textSize="12sp"
+                                        android:textStyle="bold" />
+                                </GridLayout>
 
                                 <TextView
                                     android:id="@+id/tvRouteCurrentCoord"
@@ -1152,6 +1158,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="4dp"
+                            android:baselineAligned="false"
                             android:orientation="horizontal">
 
                             <com.google.android.material.textfield.TextInputLayout
@@ -1168,7 +1175,8 @@
                                     android:layout_height="wrap_content"
                                     android:inputType="numberDecimal|numberSigned"
                                     android:singleLine="true"
-                                    android:textSize="12sp" />
+                                    android:textSize="12sp"
+                                    android:importantForAutofill="no" />
                             </com.google.android.material.textfield.TextInputLayout>
 
                             <com.google.android.material.textfield.TextInputLayout
@@ -1185,7 +1193,8 @@
                                     android:layout_height="wrap_content"
                                     android:inputType="numberDecimal|numberSigned"
                                     android:singleLine="true"
-                                    android:textSize="12sp" />
+                                    android:textSize="12sp"
+                                    android:importantForAutofill="no" />
                             </com.google.android.material.textfield.TextInputLayout>
                         </LinearLayout>
 
@@ -1193,6 +1202,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="4dp"
+                            android:baselineAligned="false"
                             android:orientation="horizontal">
 
                             <com.google.android.material.button.MaterialButton
@@ -1255,6 +1265,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="4dp"
+                            android:baselineAligned="false"
                             android:orientation="horizontal">
 
                             <com.google.android.material.textfield.TextInputLayout
@@ -1271,7 +1282,8 @@
                                     android:layout_height="wrap_content"
                                     android:inputType="numberDecimal|numberSigned"
                                     android:singleLine="true"
-                                    android:textSize="12sp" />
+                                    android:textSize="12sp"
+                                    android:importantForAutofill="no" />
                             </com.google.android.material.textfield.TextInputLayout>
 
                             <com.google.android.material.textfield.TextInputLayout
@@ -1288,7 +1300,8 @@
                                     android:layout_height="wrap_content"
                                     android:inputType="numberDecimal|numberSigned"
                                     android:singleLine="true"
-                                    android:textSize="12sp" />
+                                    android:textSize="12sp"
+                                    android:importantForAutofill="no" />
                             </com.google.android.material.textfield.TextInputLayout>
                         </LinearLayout>
 
@@ -1296,6 +1309,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="4dp"
+                            android:baselineAligned="false"
                             android:orientation="horizontal">
 
                             <com.google.android.material.button.MaterialButton
@@ -1348,6 +1362,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:gravity="center_vertical"
+                            android:baselineAligned="false"
                             android:orientation="horizontal">
 
                             <TextView
@@ -1366,7 +1381,7 @@
                                 android:background="@drawable/bg_glass_pill"
                                 android:paddingHorizontal="10dp"
                                 android:paddingVertical="3dp"
-                                android:text="1.4 m/s (5.0 km/h)"
+                                tools:text="1.4 m/s (5.0 km/h)"
                                 android:textColor="@color/sky_deep"
                                 android:textSize="12sp"
                                 android:textStyle="bold" />
@@ -1391,6 +1406,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="4dp"
+                            android:baselineAligned="false"
                             android:orientation="horizontal">
 
                             <com.google.android.material.chip.Chip
@@ -1586,6 +1602,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="4dp"
                             android:gravity="bottom"
+                            android:baselineAligned="false"
                             android:orientation="horizontal">
 
                             <LinearLayout
@@ -1661,7 +1678,8 @@
                                 android:hint="@string/hint_target_packages"
                                 android:inputType="textMultiLine"
                                 android:minLines="2"
-                                android:textSize="12sp" />
+                                android:textSize="12sp"
+                                android:importantForAutofill="no" />
                         </com.google.android.material.textfield.TextInputLayout>
                     </LinearLayout>
 
@@ -1701,7 +1719,8 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:minHeight="48dp"
-                            android:hint="@string/policy_package" android:inputType="textNoSuggestions" />
+                            android:hint="@string/policy_package" android:inputType="textNoSuggestions"
+                            android:importantForAutofill="no" />
 
                         <RadioGroup
                             android:id="@+id/policyOptions"
@@ -1743,21 +1762,24 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:minHeight="48dp"
-                            android:hint="@string/policy_lat" android:inputType="numberDecimal|numberSigned" />
+                            android:hint="@string/policy_lat" android:inputType="numberDecimal|numberSigned"
+                            android:importantForAutofill="no" />
 
                         <EditText
                             android:id="@+id/policyLng"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:minHeight="48dp"
-                            android:hint="@string/policy_lng" android:inputType="numberDecimal|numberSigned" />
+                            android:hint="@string/policy_lng" android:inputType="numberDecimal|numberSigned"
+                            android:importantForAutofill="no" />
 
                         <EditText
                             android:id="@+id/policyRadius"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:minHeight="48dp"
-                            android:hint="@string/policy_radius_hint" android:inputType="number" />
+                            android:hint="@string/policy_radius_hint" android:inputType="number"
+                            android:importantForAutofill="no" />
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/policyAdd"
@@ -1879,6 +1901,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="10dp"
+                            android:baselineAligned="false"
                             android:orientation="horizontal">
 
                             <com.google.android.material.textfield.TextInputLayout
@@ -1895,7 +1918,8 @@
                                     android:layout_height="wrap_content"
                                     android:inputType="numberDecimal"
                                     android:singleLine="true"
-                                    android:textSize="12sp" />
+                                    android:textSize="12sp"
+                                    android:importantForAutofill="no" />
                             </com.google.android.material.textfield.TextInputLayout>
 
                             <com.google.android.material.textfield.TextInputLayout
@@ -1912,7 +1936,8 @@
                                     android:layout_height="wrap_content"
                                     android:inputType="numberDecimal"
                                     android:singleLine="true"
-                                    android:textSize="12sp" />
+                                    android:textSize="12sp"
+                                    android:importantForAutofill="no" />
                             </com.google.android.material.textfield.TextInputLayout>
 
                             <com.google.android.material.textfield.TextInputLayout
@@ -1929,7 +1954,8 @@
                                     android:layout_height="wrap_content"
                                     android:inputType="numberDecimal"
                                     android:singleLine="true"
-                                    android:textSize="12sp" />
+                                    android:textSize="12sp"
+                                    android:importantForAutofill="no" />
                             </com.google.android.material.textfield.TextInputLayout>
                         </LinearLayout>
                         <com.google.android.material.textfield.TextInputLayout
@@ -1944,7 +1970,8 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:inputType="numberDecimal|numberSigned"
-                                android:singleLine="true" />
+                                android:singleLine="true"
+                                android:importantForAutofill="no" />
                         </com.google.android.material.textfield.TextInputLayout>
 
                         <com.google.android.material.textfield.TextInputLayout
@@ -1959,7 +1986,8 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:inputType="number"
-                                android:singleLine="true" />
+                                android:singleLine="true"
+                                android:importantForAutofill="no" />
                         </com.google.android.material.textfield.TextInputLayout>
 
                     </LinearLayout>

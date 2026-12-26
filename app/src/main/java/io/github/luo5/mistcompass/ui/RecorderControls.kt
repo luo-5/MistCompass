@@ -17,10 +17,11 @@ import io.github.luo5.mistcompass.util.LatLng
 import io.github.luo5.mistcompass.util.TrackRecorderBuffer
 import java.util.concurrent.Executor
 
-class RecorderControls(
+internal class RecorderControls(
     private val activity: MainActivity,
     private val binding: ActivityMainBinding,
     private val worker: Executor,
+    private val deliveries: UiCallbacks,
     acceptRoute: (List<LatLng>) -> Unit
 ) {
     private val permissions = activity.registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
@@ -33,7 +34,7 @@ class RecorderControls(
             val points = TrackRecorderService.buffer.snapshot()
             worker.execute {
                 val result = runCatching { Documents.write(activity, uri, TrackRecorderBuffer.export(points)) }
-                activity.runOnUiThread {
+                deliveries.post {
                     if (!activity.isDestroyed) message(if (result.isSuccess) R.string.record_saved else R.string.report_failed)
                 }
             }

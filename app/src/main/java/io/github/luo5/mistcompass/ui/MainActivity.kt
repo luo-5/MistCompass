@@ -31,6 +31,9 @@ import io.github.luo5.mistcompass.service.FloatingJoystickService
 import io.github.luo5.mistcompass.R
 import io.github.luo5.mistcompass.config.ProfileStore
 import io.github.luo5.mistcompass.config.BackupCodec
+import io.github.luo5.mistcompass.config.RunSchedule
+import io.github.luo5.mistcompass.config.ConfigManager.AppConfigStore
+import io.github.luo5.mistcompass.service.RuntimeChanges
 import io.github.luo5.mistcompass.config.Playback
 import io.github.luo5.mistcompass.util.GpxKmlCodec
 import io.github.luo5.mistcompass.util.PolylineRouteEngine
@@ -67,7 +70,8 @@ class MainActivity : AppCompatActivity() {
     private var lastSavedConfig: MockConfig = MockConfig()
     private val selectedPackages = LinkedHashSet<String>()
     private var hasUnsavedChanges: Boolean = false
-    private var isProgrammaticUpdate: Boolean = false
+    private val formUpdates = FormUpdates()
+    private var isProgrammaticUpdate by formUpdates::programmatic
     private var pendingPackageParseRunnable: Runnable? = null
     private val bgExecutor = Executors.newSingleThreadExecutor()
 
@@ -91,25 +95,20 @@ class MainActivity : AppCompatActivity() {
                 StandaloneLocationService.EXTRA_RUNNING,
                 StandaloneLocationService.isRunning
             )
-            val enabled = intent.getBooleanExtra(
-                StandaloneLocationService.EXTRA_ENABLED,
-                binding.switchEnableMock.isChecked
-            )
+            val saved = AppConfigStore.load(this@MainActivity)
+            val enabled = saved.enabled
             val permFailed = intent.getBooleanExtra(
                 StandaloneLocationService.EXTRA_PERMISSION_FAILED,
                 false
             )
-            lastSavedConfig = ConfigManager.AppConfigStore.load(this@MainActivity)
+            val stopped = lastSavedConfig.enabled && !enabled
+            lastSavedConfig = saved
             if (!hasUnsavedChanges) syncPlayback(lastSavedConfig)
             if (running) renderRecents()
-            if (binding.switchEnableMock.isChecked != enabled) {
-                val wasUnsaved = hasUnsavedChanges
+            if ((!hasUnsavedChanges || stopped) && binding.switchEnableMock.isChecked != enabled) {
                 isProgrammaticUpdate = true
                 binding.switchEnableMock.isChecked = enabled
                 isProgrammaticUpdate = false
-                if (!wasUnsaved) {
-                    markSaved()
-                }
             }
             updateModeBadge()
             refreshStatusBadge()
@@ -123,20 +122,51 @@ class MainActivity : AppCompatActivity() {
     }
 
     private val uiHandler = Handler(Looper.getMainLooper())
-    private val routeTicker = object : Runnable {
-        override fun run() {
-            reconcileExpiry()
-            recorder.render()
-            val joystick = FloatingJoystickService.isRunning
-            if (!hasUnsavedChanges &&
-                lastSavedConfig.configVersion != ConfigManager.AppConfigStore.privateVersion(this@MainActivity)
-            ) loadSavedConfig()
-            binding.joystick.isChecked = joystick
-            if (binding.tabViewRoute.visibility == View.VISIBLE && binding.switchEnableRoute.isChecked) {
-                updateRoutePreview()
+    private val deliveries = UiCallbacks({ uiHandler.post(it) }, { uiHandler.removeCallbacksAndMessages(null) })
+    private var resumed = false
+    private var edits = 0L
+    private val changed: () -> Unit = {
+        deliveries.post {
+            if (resumed) {
+                val latest = AppConfigStore.load(this)
+                if (latest.configVersion != lastSavedConfig.configVersion) {
+                    if (!hasUnsavedChanges) loadSavedConfig() else {
+                        val stopped = lastSavedConfig.enabled && !latest.enabled
+                        lastSavedConfig = latest
+                        if (stopped) {
+                            isProgrammaticUpdate = true
+                            binding.switchEnableMock.isChecked = false
+                            isProgrammaticUpdate = false
+                            updateModeBadge()
+                        }
+                    }
+                }
+                recorder.render()
+                binding.joystick.isChecked = FloatingJoystickService.isRunning
+                schedulePreview()
             }
-            uiHandler.postDelayed(this, 1000L)
         }
+    }
+
+    private fun routeVisible() = binding.tabViewRoute.visibility == View.VISIBLE &&
+        binding.switchEnableRoute.isChecked && !playback.routePaused &&
+        (lastSavedConfig.workMode == WorkMode.LSPOSED || StandaloneLocationService.isRunning)
+
+    private val routeTicker = Runnable {
+        if (resumed) {
+            reconcileExpiry()
+            if (routeVisible()) updateRoutePreview()
+            schedulePreview()
+        }
+    }
+
+    private fun schedulePreview() {
+        uiHandler.removeCallbacks(routeTicker)
+        if (!resumed) return
+        val serviceOwnsExpiry = lastSavedConfig.workMode == WorkMode.STANDALONE && StandaloneLocationService.isRunning
+        val delay = RunSchedule.next(lastSavedConfig, routeVisible(), serviceOwnsExpiry,
+            System.currentTimeMillis(), SystemClock.elapsedRealtime()) ?: return
+        uiHandler.postDelayed(routeTicker, delay)
     }
 
     private val mapPickerLauncher = registerForActivityResult(
@@ -216,7 +246,7 @@ class MainActivity : AppCompatActivity() {
         setupAutoStop()
         renderRecents()
         setupRouteTab()
-        recorder = RecorderControls(this, binding, bgExecutor, ::acceptRoute)
+        recorder = RecorderControls(this, binding, bgExecutor, deliveries, ::acceptRoute)
         setupAppsTab()
         setupSaveButton()
 
@@ -244,6 +274,7 @@ class MainActivity : AppCompatActivity() {
         if (!ConsentDialog.isAccepted(this) || intent.action != Intent.ACTION_VIEW) return
         val id = intent.getStringExtra(ShortcutHelper.EXTRA_ID) ?: return
         val favorite = FavoriteLocationStore.list(this).firstOrNull { it.id == id } ?: return
+        runCatching { androidx.core.content.pm.ShortcutManagerCompat.reportShortcutUsed(this, id) }
         binding.bottomNavigationView.selectedItemId = R.id.nav_location
         binding.strategyOptions.check(R.id.strategyFixed)
         applyFavorite(favorite)
@@ -273,7 +304,7 @@ class MainActivity : AppCompatActivity() {
             outState.putFloat(STATE_ROUTE_SPEED, binding.sliderRouteSpeed.value)
             outState.putString(STATE_ROUTE_LOOP, getSelectedRouteLoopMode().name)
             outState.putBoolean(STATE_GLOBAL, binding.switchGlobalMode.isChecked)
-            outState.putString(STATE_PKGS, selectedPackages.joinToString("\n"))
+            outState.putString(STATE_PKGS, formUpdates.packageSelection(selectedPackages).first.joinToString("\n"))
             outState.putString(STATE_ACC_MIN, binding.etAccuracyMin.text?.toString().orEmpty())
             outState.putString(STATE_ACC_MAX, binding.etAccuracyMax.text?.toString().orEmpty())
             outState.putString(STATE_ALTITUDE, binding.etAltitude.text?.toString().orEmpty())
@@ -287,6 +318,16 @@ class MainActivity : AppCompatActivity() {
             outState.putBoolean(STATE_STOP_AFTER_ROUTE, binding.stopAfterRoute.isChecked)
         }
         super.onSaveInstanceState(outState)
+    }
+
+    override fun onRestoreInstanceState(savedInstanceState: Bundle) {
+        // EditText restores after onCreate. Treat this second binding as restoration too,
+        // otherwise the route endpoint watchers discard the restored polyline and offset.
+        formUpdates.restoring { super.onRestoreInstanceState(savedInstanceState) }
+        updateModeBadge()
+        updateScopeBadge()
+        updateWgsPreview()
+        updateRoutePreview()
     }
 
     private fun restoreDraftState(state: Bundle) {
@@ -340,7 +381,9 @@ class MainActivity : AppCompatActivity() {
         )
         binding.switchGlobalMode.isChecked = state.getBoolean(STATE_GLOBAL, false)
         selectedPackages.clear()
-        selectedPackages.addAll(ConfigManager.parseTargetPackages(state.getString(STATE_PKGS, "")))
+        selectedPackages.addAll(RestrictedPackages.filterAllowed(
+            ConfigManager.parseTargetPackages(state.getString(STATE_PKGS, ""))
+        ).first)
         syncPackagesToEditText()
         renderSelectedAppChips()
         binding.etAccuracyMin.setText(state.getString(STATE_ACC_MIN, ""))
@@ -402,7 +445,7 @@ class MainActivity : AppCompatActivity() {
                     true
                 }
                 else -> false
-            }
+            }.also { schedulePreview() }
         }
     }
 
@@ -435,7 +478,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
-        val prefsOk = ConfigManager.AppConfigStore.isWorldReadableAvailable(this)
+        val prefsOk = AppConfigStore.isWorldReadableAvailable(this)
         if (prefsOk) {
             binding.tvStatusBadge.setText(R.string.status_prefs_ready_title)
             binding.tvStatusBadge.setBackgroundResource(R.drawable.bg_glass_pill)
@@ -512,7 +555,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun joystickReady(): Boolean {
-        val c = ConfigManager.AppConfigStore.load(this)
+        val c = AppConfigStore.load(this)
         return ConsentDialog.isAccepted(this) && c.enabled && !hasUnsavedChanges &&
             !c.routeEnabled && c.fuzzyMode.isEmpty() &&
             !AutoStop.expired(c, System.currentTimeMillis(), SystemClock.elapsedRealtime()) &&
@@ -588,11 +631,14 @@ class MainActivity : AppCompatActivity() {
         if (!AutoStop.expired(cfg, System.currentTimeMillis(), SystemClock.elapsedRealtime())) return
         // The running foreground service owns provider cleanup and notification.
         if (cfg.workMode == WorkMode.STANDALONE && StandaloneLocationService.isRunning) return
-        if (!ConfigManager.AppConfigStore.expire(this, cfg)) {
-            lastSavedConfig = ConfigManager.AppConfigStore.load(this)
-            if (lastSavedConfig.enabled && lastSavedConfig.configVersion != cfg.configVersion) return
+        if (!AppConfigStore.expire(this, cfg)) {
+            val latest = AppConfigStore.load(this)
+            if (latest.configVersion != cfg.configVersion) {
+                lastSavedConfig = latest
+                return
+            }
         }
-        lastSavedConfig = cfg.copy(enabled = false)
+        lastSavedConfig = AppConfigStore.load(this).copy(enabled = false)
         isProgrammaticUpdate = true
         binding.switchEnableMock.isChecked = false
         isProgrammaticUpdate = false
@@ -606,8 +652,8 @@ class MainActivity : AppCompatActivity() {
     private fun editProfiles(edit: ProfileStore.() -> Unit) {
         bgExecutor.execute {
             val result = runCatching { profiles.edit(); profiles.list().keys.toList() }
-            runOnUiThread {
-                if (isDestroyed) return@runOnUiThread
+            deliveries.post {
+                if (isDestroyed) return@post
                 result.onSuccess { names ->
                     binding.profileList.adapter = android.widget.ArrayAdapter(
                         this, android.R.layout.simple_spinner_dropdown_item, names
@@ -622,14 +668,14 @@ class MainActivity : AppCompatActivity() {
     private val profileExport = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) editProfiles {
             Documents.write(applicationContext, uri, BackupCodec.encode(list()))
-            runOnUiThread { Snackbar.make(binding.root, R.string.profiles_ok, Snackbar.LENGTH_SHORT).show() }
+            deliveries.post { Snackbar.make(binding.root, R.string.profiles_ok, Snackbar.LENGTH_SHORT).show() }
         }
     }
 
     private val profileImport = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) editProfiles {
             val result = restore(Documents.read(applicationContext, uri, BackupCodec.MAX_BYTES))
-            runOnUiThread {
+            deliveries.post {
                 Snackbar.make(binding.root, getString(R.string.profiles_summary, result.items.size, result.filtered),
                     Snackbar.LENGTH_LONG).show()
             }
@@ -651,20 +697,25 @@ class MainActivity : AppCompatActivity() {
         profileImport.setOnClickListener { this@MainActivity.profileImport.launch(arrayOf("application/json", "text/plain")) }
         profileExport.setOnClickListener { this@MainActivity.profileExport.launch("MistCompass.json") }
         profileApply.setOnClickListener {
+            val revision = edits
             val name = profileList.selectedItem as? String ?: return@setOnClickListener
             editProfiles {
                 val selected = list().getValue(name)
-                runOnUiThread {
-                    if (isDestroyed || !ConsentDialog.isAccepted(this@MainActivity)) return@runOnUiThread
+                if (!ConsentDialog.isAccepted(applicationContext)) return@editProfiles
+                val saved = synchronized(AppConfigStore) {
                     val now = System.currentTimeMillis()
                     val elapsed = SystemClock.elapsedRealtime()
-                    val current = ConfigManager.AppConfigStore.load(this@MainActivity)
+                    val current = AppConfigStore.load(this@MainActivity)
                     val active = current.enabled && !AutoStop.expired(current, now, elapsed)
                     val config = AutoStop.arm(selected.copy(enabled = active,
                         routeStartTimeMs = now, routeStartElapsedMs = elapsed), current, now, elapsed)
-                    if (ConfigManager.AppConfigStore.save(this@MainActivity, config)) {
-                        loadSavedConfig()
-                        applyWorkModeRuntime(config, true)
+                    if (AppConfigStore.save(applicationContext, config)) AppConfigStore.loadPrivate(applicationContext)
+                    else null
+                }
+                deliveries.post {
+                    if (saved != null && AppConfigStore.privateVersion(this@MainActivity) == saved.configVersion) {
+                        if (edits == revision) loadSavedConfig()
+                        applyWorkModeRuntime(saved, true)
                     } else Snackbar.make(root, R.string.msg_save_fail, Snackbar.LENGTH_LONG).show()
                 }
             }
@@ -795,10 +846,10 @@ class MainActivity : AppCompatActivity() {
         fun field(p: LatLng) = convertToCurrentCrs(p.lat, p.lng, CoordSystem.WGS84)
         val a = field(points.first())
         val b = field(points.last())
-        binding.etRouteStartLat.setText(a.lat.toString())
-        binding.etRouteStartLng.setText(a.lng.toString())
-        binding.etRouteEndLat.setText(b.lat.toString())
-        binding.etRouteEndLng.setText(b.lng.toString())
+        binding.etRouteStartLat.setText(java.lang.String.valueOf(a.lat))
+        binding.etRouteStartLng.setText(java.lang.String.valueOf(a.lng))
+        binding.etRouteEndLat.setText(java.lang.String.valueOf(b.lat))
+        binding.etRouteEndLng.setText(java.lang.String.valueOf(b.lng))
         binding.switchEnableRoute.isChecked = true
         playback = playback.copy(routePath = PolylineRouteEngine.encode(points), routeOffsetMs = 0, routePaused = false)
         currentRouteStartTimeMs = 0
@@ -818,7 +869,7 @@ class MainActivity : AppCompatActivity() {
     private val routeOpen = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) bgExecutor.execute {
             val points = runCatching { GpxKmlCodec.parse(Documents.read(this, uri, GpxKmlCodec.MAX_BYTES)) }
-            runOnUiThread { if (!isDestroyed) acceptRoute(points.getOrNull().orEmpty()) }
+            deliveries.post { if (!isDestroyed) acceptRoute(points.getOrNull().orEmpty()) }
         }
     }
 
@@ -846,7 +897,7 @@ class MainActivity : AppCompatActivity() {
                 val ok = runCatching {
                     Documents.write(this, uri, if (kml) GpxKmlCodec.exportKml(points) else GpxKmlCodec.export(points))
                 }.isSuccess
-                runOnUiThread {
+                deliveries.post {
                     if (!isDestroyed) Snackbar.make(binding.root,
                         if (ok) R.string.document_saved else R.string.document_error, Snackbar.LENGTH_SHORT).show()
                 }
@@ -861,6 +912,7 @@ class MainActivity : AppCompatActivity() {
         currentRouteStartTimeMs = config.routeStartTimeMs
         currentRouteStartElapsedMs = config.routeStartElapsedMs
         updateRoutePreview()
+        schedulePreview()
     }
 
     private fun transport(paused: Boolean = playback.routePaused, rate: Float = playback.routeRate, seek: Double? = null) {
@@ -872,11 +924,11 @@ class MainActivity : AppCompatActivity() {
         val next = Playback.change(draft, System.currentTimeMillis(), SystemClock.elapsedRealtime(), paused, rate, seek)
             .copy(routePath = playback.routePath)
         if (!hasUnsavedChanges && lastSavedConfig.enabled && lastSavedConfig.usesRoute()) {
-            if (ConfigManager.AppConfigStore.save(this, next)) {
-                lastSavedConfig = ConfigManager.AppConfigStore.load(this)
+            if (AppConfigStore.saveIfCurrent(this, lastSavedConfig.configVersion, next)) {
+                lastSavedConfig = AppConfigStore.load(this)
                 syncPlayback(lastSavedConfig)
                 if (next.workMode == WorkMode.STANDALONE && StandaloneLocationService.isRunning) {
-                    StandaloneLocationService.start(this)
+                    startStandaloneServiceSafely(false, "")
                 }
             } else Snackbar.make(binding.root, R.string.msg_save_fail, Snackbar.LENGTH_SHORT).show()
         } else {
@@ -1092,7 +1144,7 @@ class MainActivity : AppCompatActivity() {
             companion.setState(StatusCompanion.State.CODING, getString(R.string.apps_loading), autoRevertMs = 2500L)
             AppPickerDialog.show(
                 activity = this,
-                initialSelection = selectedPackages
+                initialSelection = formUpdates.packageSelection(selectedPackages).first
             ) { newSelection ->
                 selectedPackages.clear()
                 selectedPackages.addAll(newSelection)
@@ -1117,11 +1169,11 @@ class MainActivity : AppCompatActivity() {
                 if (isProgrammaticUpdate) return
                 markUnsaved()
                 pendingPackageParseRunnable?.let { uiHandler.removeCallbacks(it) }
-                val raw = s?.toString().orEmpty()
+                formUpdates.editPackages(s?.toString().orEmpty())
                 val task = Runnable {
                     if (isFinishing || isDestroyed) return@Runnable
-                    val parsed = parsePackageText(raw)
-                    val (allowed, blocked) = RestrictedPackages.filterAllowed(parsed)
+                    pendingPackageParseRunnable = null
+                    val (allowed, blocked) = formUpdates.packageSelection(selectedPackages)
                     selectedPackages.clear()
                     selectedPackages.addAll(allowed)
                     renderSelectedAppChips()
@@ -1164,6 +1216,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun markUnsaved() {
+        edits++
         hasUnsavedChanges = true
         binding.btnSaveConfig.setBackgroundResource(R.drawable.bg_btn_unsaved_gradient)
         binding.btnSaveConfig.text = getString(R.string.save_dirty)
@@ -1287,13 +1340,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun syncPackagesToEditText() {
-        isProgrammaticUpdate = true
-        binding.etTargetPackages.setText(selectedPackages.joinToString(", "))
-        isProgrammaticUpdate = false
-    }
-
-    private fun parsePackageText(raw: String): Set<String> {
-        return ConfigManager.parseTargetPackages(raw)
+        pendingPackageParseRunnable?.let { uiHandler.removeCallbacks(it) }
+        pendingPackageParseRunnable = null
+        formUpdates.discardPending()
+        formUpdates.restoring {
+            binding.etTargetPackages.setText(selectedPackages.joinToString(", "))
+        }
     }
 
     private fun handleCoordSystemChange(target: CoordSystem) {
@@ -1369,6 +1421,8 @@ class MainActivity : AppCompatActivity() {
         binding.tvWgsPreview.text = String.format(Locale.US, "%.6f, %.6f", wgs.lat, wgs.lng)
     }
 
+    private var previewPair: Triple<LatLng, LatLng, PolylineRouteEngine>? = null
+
     private fun updateRoutePreview() {
         val sLat = binding.etRouteStartLat.text?.toString()?.toDoubleOrNull() ?: Double.NaN
         val sLng = binding.etRouteStartLng.text?.toString()?.toDoubleOrNull() ?: Double.NaN
@@ -1380,8 +1434,8 @@ class MainActivity : AppCompatActivity() {
         ) {
             binding.progressRoute.progress = 0
             binding.tvRouteProgressPercent.text = getString(R.string.progress_zero)
-            binding.tvRouteDistanceEta.text = "-- km / --"
-            binding.tvRouteBearingSpeed.text = "--° / -- km/h"
+            binding.tvRouteDistanceEta.text = getString(R.string.route_no_eta)
+            binding.tvRouteBearingSpeed.text = getString(R.string.route_no_speed)
             binding.tvRouteCurrentCoord.text = getString(R.string.position_empty)
             return
         }
@@ -1396,22 +1450,25 @@ class MainActivity : AppCompatActivity() {
         val nowElapsedMs = SystemClock.elapsedRealtime()
         val elapsedSec = if (currentRouteStartTimeMs > 0L) {
             MockLocationFactory.computeElapsedRouteSeconds(
-                config = playback.copy(
-                    routeStartTimeMs = currentRouteStartTimeMs,
-                    routeStartElapsedMs = currentRouteStartElapsedMs
-                ),
+                config = if (playback.routeStartTimeMs == currentRouteStartTimeMs &&
+                    playback.routeStartElapsedMs == currentRouteStartElapsedMs) playback
+                    else playback.copy(routeStartTimeMs = currentRouteStartTimeMs,
+                        routeStartElapsedMs = currentRouteStartElapsedMs),
                 nowWallMs = nowMs,
                 nowElapsedMs = nowElapsedMs
             )
         } else 0.0
 
-        val engine = if (playback.routePath.isEmpty()) PolylineRouteEngine(listOf(sWgs, eWgs))
-            else playback.routeEngine
+        val engine = if (playback.routePath.isNotEmpty()) playback.routeEngine else {
+            val pair = previewPair
+            if (pair != null && pair.first == sWgs && pair.second == eWgs) pair.third
+            else PolylineRouteEngine(listOf(sWgs, eWgs)).also { previewPair = Triple(sWgs, eWgs, it) }
+        }
         val totalDistM = engine.distanceMeters
         val totalSec = engine.durationSeconds(speedMs)
         val routeResult = engine.sample(speedMs, elapsedSec, loopMode)
         binding.routeRate.text = getString(R.string.route_info,
-            if (playback.routePath.isEmpty()) 2 else playback.routePath.count { it == '\n' } + 1,
+            engine.pointCount,
             playback.routeRate.toString())
         binding.routePause.setText(if (playback.routePaused) R.string.route_resume else R.string.route_pause)
         if (!seeking) binding.routeSeek.progress = (1000 * routeResult.progressFraction).roundToInt()
@@ -1506,7 +1563,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun loadSavedConfig() {
-        val cfg = ConfigManager.AppConfigStore.load(this)
+        val cfg = AppConfigStore.load(this)
         lastSavedConfig = cfg
         isProgrammaticUpdate = true
 
@@ -1517,7 +1574,7 @@ class MainActivity : AppCompatActivity() {
             60L -> R.id.stop60
             else -> R.id.stopCustom
         })
-        if (binding.stopCustom.isChecked) binding.stopCustomMinutes.setText(cfg.stopMinutes.toString())
+        if (binding.stopCustom.isChecked) binding.stopCustomMinutes.setText(java.lang.String.valueOf(cfg.stopMinutes))
         binding.stopAfterRoute.isChecked = cfg.stopAfterRoute
         policyEditor.encoded = cfg.appPolicies
         setWorkMode(cfg.workMode)
@@ -1542,8 +1599,8 @@ class MainActivity : AppCompatActivity() {
 
         binding.etAccuracyMin.setText(String.format(Locale.US, "%.1f", cfg.accuracyMinMeters))
         binding.etAccuracyMax.setText(String.format(Locale.US, "%.1f", cfg.accuracyMaxMeters))
-        binding.etAltitude.setText(cfg.altitudeMeters.toString())
-        binding.etPushInterval.setText(cfg.pushIntervalMs.toString())
+        binding.etAltitude.setText(java.lang.String.valueOf(cfg.altitudeMeters))
+        binding.etPushInterval.setText(java.lang.String.valueOf(cfg.pushIntervalMs))
         binding.etJitterMeters.setText(String.format(Locale.US, "%.2f", cfg.jitterMeters))
 
         binding.switchEnableRoute.isChecked = cfg.routeEnabled
@@ -1599,18 +1656,15 @@ class MainActivity : AppCompatActivity() {
             uiHandler.removeCallbacks(it)
             pendingPackageParseRunnable = null
         }
-        val manualText = binding.etTargetPackages.text?.toString().orEmpty()
-        if (binding.tilTargetPackages.visibility == View.VISIBLE && manualText.isNotBlank()) {
-            selectedPackages.clear()
-            selectedPackages.addAll(parsePackageText(manualText))
-        }
-        val (allowedPkgs, blockedPkgs) = RestrictedPackages.filterAllowed(selectedPackages)
-        if (blockedPkgs.isNotEmpty()) {
+        val (allowedPkgs, blockedPkgs) = formUpdates.packageSelection(selectedPackages)
+        if (selectedPackages != allowedPkgs || blockedPkgs.isNotEmpty()) {
             selectedPackages.clear()
             selectedPackages.addAll(allowedPkgs)
             syncPackagesToEditText()
             renderSelectedAppChips()
             updateScopeBadge()
+        }
+        if (blockedPkgs.isNotEmpty()) {
             Snackbar.make(
                 binding.root,
                 getString(R.string.restricted_count, blockedPkgs.size),
@@ -1741,32 +1795,45 @@ class MainActivity : AppCompatActivity() {
             Snackbar.make(binding.root, R.string.record_active, Snackbar.LENGTH_LONG).show()
             return false
         }
+        if (draft.enabled && !ConsentDialog.isAccepted(this)) return false
         val config = AutoStop.arm(draft, lastSavedConfig, System.currentTimeMillis(), SystemClock.elapsedRealtime())
-        val ok = ConfigManager.AppConfigStore.save(this, config)
-        if (ok) {
-            lastSavedConfig = ConfigManager.AppConfigStore.load(this)
-            markSaved()
-            syncPlayback(lastSavedConfig)
-            if (config.enabled && workMode == WorkMode.LSPOSED) {
-                RecentLocationStore.record(this, lastSavedConfig)
-                renderRecents()
-            }
-            updateModeBadge()
-            updateRoutePreview()
-            applyWorkModeRuntime(config, showFeedback)
-            return true
-        } else {
-            Snackbar.make(
-                binding.root,
-                if (workMode == WorkMode.LSPOSED) {
-                    getString(R.string.module_missing)
+        val revision = edits
+        val expected = lastSavedConfig.configVersion
+        binding.btnSaveConfig.isEnabled = false
+        bgExecutor.execute {
+            val saved = runCatching {
+                synchronized(AppConfigStore) {
+                    if (!AppConfigStore.saveIfCurrent(applicationContext, expected, config)) null
+                    else AppConfigStore.loadPrivate(applicationContext)
+                }
+            }.getOrNull()
+            deliveries.post {
+                binding.btnSaveConfig.isEnabled = true
+                if (saved != null && AppConfigStore.privateVersion(this) == saved.configVersion) {
+                    completeSave(saved, showFeedback, edits == revision)
                 } else {
-                    getString(R.string.msg_save_fail)
-                },
-                Snackbar.LENGTH_LONG
-            ).show()
-            return false
+                    Snackbar.make(binding.root, if (workMode == WorkMode.LSPOSED &&
+                        !AppConfigStore.isWorldReadableAvailable(this)) R.string.module_missing else R.string.msg_save_fail,
+                        Snackbar.LENGTH_LONG).show()
+                }
+            }
         }
+        return true
+    }
+
+    private fun completeSave(config: MockConfig, showFeedback: Boolean, unchanged: Boolean) {
+        lastSavedConfig = config
+        if (unchanged) {
+            markSaved()
+            syncPlayback(config)
+        }
+        if (config.enabled && config.workMode == WorkMode.LSPOSED) {
+            RecentLocationStore.record(this, config)
+            renderRecents()
+        }
+        updateModeBadge()
+        schedulePreview()
+        applyWorkModeRuntime(config, showFeedback)
     }
 
     private fun ensureNotificationPermissionIfNeeded() {
@@ -1823,10 +1890,10 @@ class MainActivity : AppCompatActivity() {
         bgExecutor.execute {
             val granted = RootShellHelper.grantMockLocationViaRoot(packageName) ||
                 RootShellHelper.hasMockLocationPermission(this)
-            uiHandler.post {
+            deliveries.post {
                 if (isFinishing || isDestroyed) return@post
-                val latest = ConfigManager.AppConfigStore.load(this)
-                if (latest.workMode != WorkMode.STANDALONE || !latest.enabled) {
+                val latest = AppConfigStore.load(this)
+                if (latest.configVersion != config.configVersion || latest.workMode != WorkMode.STANDALONE || !latest.enabled) {
                     refreshStatusBadge()
                     return@post
                 }
@@ -1856,11 +1923,11 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         if (ConsentDialog.isAccepted(this)) ShortcutHelper.refresh(this)
-        if (!hasUnsavedChanges && lastSavedConfig.configVersion != ConfigManager.AppConfigStore.load(this).configVersion) {
+        if (!hasUnsavedChanges && lastSavedConfig.configVersion != AppConfigStore.load(this).configVersion) {
             loadSavedConfig()
         }
         val wasEnabled = lastSavedConfig.enabled
-        lastSavedConfig = ConfigManager.AppConfigStore.load(this)
+        lastSavedConfig = AppConfigStore.load(this)
         reconcileExpiry()
         val saved = lastSavedConfig
         renderRecents()
@@ -1888,16 +1955,21 @@ class MainActivity : AppCompatActivity() {
             }.show()
         }
         refreshStatusBadge()
-        uiHandler.post(routeTicker)
+        resumed = true
+        RuntimeChanges.add(changed)
+        changed()
     }
 
     override fun onPause() {
-        super.onPause()
+        resumed = false
+        RuntimeChanges.remove(changed)
         uiHandler.removeCallbacks(routeTicker)
+        super.onPause()
     }
 
     override fun onDestroy() {
-        uiHandler.removeCallbacksAndMessages(null)
+        RuntimeChanges.remove(changed)
+        deliveries.close()
         pendingPackageParseRunnable = null
         try {
             unregisterReceiver(standaloneStateReceiver)

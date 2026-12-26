@@ -16,6 +16,8 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.widget.ArrayAdapter
 import androidx.appcompat.app.AppCompatActivity
@@ -31,10 +33,15 @@ import io.github.luo5.mistcompass.databinding.ActivityDiagnosticsBinding
 import io.github.luo5.mistcompass.service.StandaloneLocationService
 import io.github.luo5.mistcompass.util.RootShellHelper
 import java.util.concurrent.Executors
+import java.util.concurrent.Future
 
 class DiagnosticsActivity : AppCompatActivity() {
     private lateinit var binding: ActivityDiagnosticsBinding
-    private val worker = Executors.newSingleThreadExecutor()
+    private val worker = Executors.newFixedThreadPool(2)
+    private val main = Handler(Looper.getMainLooper())
+    private val callbacks = UiCallbacks({ main.post(it) }, { main.removeCallbacksAndMessages(null) })
+    private var previewTask: Future<*>? = null
+    private var checkTask: Future<*>? = null
     private var revision = 0
 
     private var report: String? = null
@@ -42,10 +49,10 @@ class DiagnosticsActivity : AppCompatActivity() {
     private val export = registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
         val snapshot = pendingExport
         pendingExport = null
-        if (uri != null && snapshot != null) worker.execute {
+        if (uri != null && snapshot != null && !callbacks.closed) worker.execute {
             val result = runCatching { Documents.write(applicationContext, uri, snapshot) }
-            runOnUiThread {
-                if (!isDestroyed) Snackbar.make(binding.root,
+            callbacks.post {
+                if (!isDestroyed && !isFinishing) Snackbar.make(binding.root,
                     if (result.isSuccess) R.string.report_saved else R.string.report_failed,
                     Snackbar.LENGTH_LONG).show()
             }
@@ -102,10 +109,12 @@ class DiagnosticsActivity : AppCompatActivity() {
         worker.execute {
             val apps = runCatching {
                 packageManager.getInstalledApplications(0).map {
-                    Entry(it.loadLabel(packageManager).toString(), it.packageName)
+                    if (callbacks.closed || Thread.currentThread().isInterrupted) return@execute
+                    val label = runCatching { it.loadLabel(packageManager).toString() }.getOrDefault(it.packageName)
+                    Entry(label, it.packageName)
                 }.sortedBy { it.label }
             }.getOrDefault(emptyList())
-            runOnUiThread {
+            callbacks.post {
                 if (!isDestroyed && !isFinishing) {
                     binding.target.setAdapter(ArrayAdapter(this, android.R.layout.simple_dropdown_item_1line, apps))
                 }
@@ -115,7 +124,7 @@ class DiagnosticsActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        binding.root.post(preview)
+        main.post(preview)
         refresh()
     }
 
@@ -125,7 +134,8 @@ class DiagnosticsActivity : AppCompatActivity() {
     private val preview = object : Runnable {
         override fun run() {
             val request = previewRevision
-            worker.execute {
+            if (callbacks.closed || isFinishing) return
+            previewTask = worker.submit {
                 val frame = runCatching {
                     val config = ConfigManager.AppConfigStore.loadPrivate(applicationContext)
                     if (config.fuzzyMode.isNotEmpty()) return@runCatching null
@@ -138,14 +148,14 @@ class DiagnosticsActivity : AppCompatActivity() {
                     // Keep the constellation stable across samples, independent of provider jitter.
                     NmeaGenerator.generate(sample.copy(satellites = 12), utc)
                 }.getOrNull()
-                runOnUiThread {
-                    if (isDestroyed || request != previewRevision) return@runOnUiThread
+                callbacks.post {
+                    if (isDestroyed || isFinishing || request != previewRevision) return@post
                     val satellites = frame?.satellites.orEmpty()
                     binding.sky.satellites = satellites
                     sentences = frame?.sentences?.joinToString("\r\n", postfix = "\r\n")
                     binding.nmea.text = sentences ?: getString(R.string.sky_unavailable)
                     binding.copyNmea.isEnabled = sentences != null
-                    binding.root.postDelayed(this, 1000L)
+                    main.postDelayed(this, 1000L)
                 }
             }
         }
@@ -153,11 +163,19 @@ class DiagnosticsActivity : AppCompatActivity() {
 
     override fun onPause() {
         previewRevision++
-        binding.root.removeCallbacks(preview)
+        revision++
+        main.removeCallbacks(preview)
+        previewTask?.cancel(true)
+        checkTask?.cancel(true)
+        sentences = null
+        binding.copyNmea.isEnabled = false
+        binding.nmea.text = ""
+        binding.sky.satellites = emptyList()
         super.onPause()
     }
 
     private fun refresh() {
+        checkTask?.cancel(true)
         val request = ++revision
         val pkg = binding.target.text.toString().trim()
         binding.result.text = ""
@@ -168,14 +186,36 @@ class DiagnosticsActivity : AppCompatActivity() {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
                 if (request != revision || isDestroyed || isFinishing) return
-                render(pkg, resultCode == ConfigManager.PROBE_ACTIVE, resultData?.toLongOrNull())
+                val active = resultCode == ConfigManager.PROBE_ACTIVE
+                val version = resultData?.toLongOrNull()
+                checkTask = worker.submit {
+                    val result = runCatching { inspect(pkg, active, version) }.getOrNull()
+                    callbacks.post {
+                        if (request != revision || isDestroyed || isFinishing) return@post
+                        if (result == null) {
+                            binding.status.setText(R.string.diag_failed)
+                            return@post
+                        }
+                        binding.status.text = result.status
+                        binding.result.text = result.finding
+                        report = result.report
+                        binding.reportCopy.isEnabled = true
+                        binding.reportExport.isEnabled = true
+                    }
+                }
             }
         }
-        sendOrderedBroadcast(Intent(ConfigManager.ACTION_CHECK).setPackage("android"), null,
-            receiver, null, 0, null, null)
+        try {
+            sendOrderedBroadcast(Intent(ConfigManager.ACTION_CHECK).setPackage("android"), null,
+                receiver, null, 0, null, null)
+        } catch (_: RuntimeException) {
+            binding.status.setText(R.string.diag_failed)
+        }
     }
 
-    private fun render(pkg: String, active: Boolean, version: Long?) {
+    private data class Snapshot(val status: String, val report: String, val finding: String = "")
+
+    private fun inspect(pkg: String, active: Boolean, version: Long?): Snapshot {
         val rawCfg = ConfigManager.AppConfigStore.load(this)
         val cfg = if (AutoStop.expired(rawCfg, System.currentTimeMillis(), SystemClock.elapsedRealtime())) {
             rawCfg.copy(enabled = false)
@@ -188,17 +228,15 @@ class DiagnosticsActivity : AppCompatActivity() {
         )
         fun flag(value: Boolean) = getString(if (value) R.string.diag_yes else R.string.diag_no)
         val standalone = cfg.workMode == ConfigManager.WorkMode.STANDALONE
-        binding.status.text = getString(R.string.diag_summary,
+        val status = getString(R.string.diag_summary,
             getString(if (standalone) R.string.mode_standalone else R.string.mode_lsposed),
             flag(cfg.enabled), flag(state.mockAllowed), flag(active), flag(state.configReadable), flag(state.running))
-        report = DiagnosticsBundleBuilder.build(
+        val summary = DiagnosticsBundleBuilder.build(
             cfg, state, BuildConfig.VERSION_NAME, Build.VERSION.SDK_INT, Build.SUPPORTED_ABIS.firstOrNull().orEmpty(),
             ConfigManager.AppConfigStore.isWorldReadableAvailable(this),
             NotificationManagerCompat.from(this).areNotificationsEnabled(), ConsentDialog.isAccepted(this)
         )
-        binding.reportCopy.isEnabled = true
-        binding.reportExport.isEnabled = true
-        if (pkg.isEmpty()) return
+        if (pkg.isEmpty()) return Snapshot(status, summary)
         val uid = runCatching { packageManager.getApplicationInfo(pkg, 0).uid }.getOrNull()
         val packages = uid?.let { runCatching { packageManager.getPackagesForUid(it)?.toSet() }.getOrNull() }
         val finding = EffectiveScopeEvaluator.explain(cfg, pkg, uid, state, packages.orEmpty())
@@ -236,11 +274,15 @@ class DiagnosticsActivity : AppCompatActivity() {
                 Kind.PASSTHROUGH -> getString(R.string.diag_pass)
             }
         }
-        binding.result.text = listOfNotNull(pkg, getString(message), strategy,
+        val description = listOfNotNull(pkg, getString(message), strategy,
             if (standalone) getString(R.string.notice_standalone_apps_scope) else null).joinToString("\n\n")
+        return Snapshot(status, summary, description)
     }
 
     override fun onDestroy() {
+        callbacks.close()
+        binding.target.setOnItemClickListener(null)
+        binding.target.setAdapter<ArrayAdapter<Entry>>(null)
         worker.shutdownNow()
         super.onDestroy()
     }
