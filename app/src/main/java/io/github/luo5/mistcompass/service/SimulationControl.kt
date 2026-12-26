@@ -17,7 +17,7 @@ object SimulationControl {
         val saved = ConfigManager.normalizeConfig(AppConfigStore.load(context))
         val standalone = saved.workMode == WorkMode.STANDALONE
         if (enabled && standalone && !RootShellHelper.hasMockLocationPermission(context)) return false
-        if (enabled && !standalone && !saved.globalMode && saved.targetPackages.isEmpty()) return false
+        if (enabled && !standalone && !saved.globalMode && saved.targetPackages.isEmpty() && saved.policies.isEmpty()) return false
         val wall = System.currentTimeMillis()
         val elapsed = SystemClock.elapsedRealtime()
         val draft = if (enabled) saved.copy(enabled = true, routePaused = false, routeOffsetMs = 0L,

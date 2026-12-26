@@ -62,6 +62,18 @@ class BackupCodecTest {
         assertTrue(result.filtered >= 10)
     }
 
+    @Test fun policyBackupsStripEveryRestrictedBinding() {
+        val original = JSONObject(BackupCodec.encode(mapOf("one" to MockConfig())))
+        val row = original.getJSONArray("profiles").getJSONObject(0)
+        val names = RestrictedPackages.ALL + ConfigManager.MODULE_PACKAGE_NAME + "org.example.allowed"
+        row.put("appPolicies", names.joinToString("\n") { "$it|FIXED_POINT|1.0|2.0|1000" })
+        val result = decode(original.toString())
+        assertTrue(result.filtered > 0)
+        val safe = result.items.getValue("one")
+        assertEquals(setOf("org.example.allowed"), safe.policies.keys)
+        assertEquals(safe, decode(BackupCodec.encode(result.items)).items.getValue("one"))
+    }
+
     @Test fun rejectBrokenOversizedAndAmbiguousDocuments() {
         for (bad in listOf("", "{}", "[]", "{schemaVersion:1,profiles:[]}",
             """{"schemaVersion":"1","profiles":[]}""", """{"schemaVersion":1,"profiles":[]} garbage""",

@@ -361,4 +361,20 @@
     <string name="radius_1000">1000 米</string>
     <string name="radius_3000">3000 米</string>
     <string name="radius_5000">5000 米</string>
+
+    <string name="policies">按应用设置策略</string>
+    <string name="policy_help">仅限增强模式。点击已选应用或输入包名，添加后保存配置。最多 64 条。</string>
+    <string name="policy_package">已安装应用包名</string>
+    <string name="policy_lat">纬度（WGS-84）</string>
+    <string name="policy_lng">经度（WGS-84）</string>
+    <string name="policy_radius_hint">半径（500、1000、3000 或 5000 米）</string>
+    <string name="policy_real">放行真实位置</string>
+    <string name="policy_add">添加或更新策略</string>
+    <string name="policy_remove">移除该应用的策略</string>
+    <string name="policy_invalid">请检查应用范围、包名、参数与条数上限</string>
+    <string name="policy_row">%1$s · %2$s</string>
+
+    <string name="diag_policy">应用或同一 UID 的应用已绑定独立策略。</string>
+    <string name="diag_pass">已指定放行真实位置。</string>
+    <string name="diag_policy_conflict">同一 UID 的策略冲突或不可用，放行真实位置。</string>
 </resources>

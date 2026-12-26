@@ -186,9 +186,10 @@ object LocationHooker {
             object : SafeReflection.SafeMethodHook("LMS.getLastLocation") {
                 override fun onAfter(param: MethodHookParam) {
                     if (param.throwable != null) return
-                    val config = ConfigManager.HookConfigStore.getConfig()
-                    if (config.workMode != ConfigManager.WorkMode.LSPOSED || !config.enabled || !config.isCoordinateReady()) return
-                    if (!PackageUidResolver.isCallingUidTarget(config)) return
+                    val base = ConfigManager.HookConfigStore.getConfig()
+                    if (base.workMode != ConfigManager.WorkMode.LSPOSED || !base.enabled) return
+                    val config = PackageUidResolver.effectiveConfig(Binder.getCallingUid(), null, base) ?: return
+                    if (!config.isCoordinateReady()) return
 
                     val original = param.result as? Location ?: return
                     val provider = original.provider
@@ -215,10 +216,11 @@ object LocationHooker {
                 "callLocationChangedLocked",
                 object : SafeReflection.SafeMethodHook("LMS.Receiver.callLocationChangedLocked") {
                     override fun onBefore(param: MethodHookParam) {
-                        val config = ConfigManager.HookConfigStore.getConfig()
-                        if (config.workMode != ConfigManager.WorkMode.LSPOSED || !config.enabled || !config.isCoordinateReady()) return
+                        val base = ConfigManager.HookConfigStore.getConfig()
+                        if (base.workMode != ConfigManager.WorkMode.LSPOSED || !base.enabled) return
                         val (uid, pkgName) = extractIdentityFromHolder(param.thisObject)
-                        if (!PackageUidResolver.isUidOrPackageTarget(uid, pkgName, config)) return
+                        val config = PackageUidResolver.effectiveConfig(uid, pkgName, base) ?: return
+                        if (!config.isCoordinateReady()) return
 
                         val args = param.args ?: return
                         for (i in args.indices) {
@@ -243,11 +245,12 @@ object LocationHooker {
     }
 
     private fun handleAcceptLocationChange(param: XC_MethodHook.MethodHookParam) {
-        val config = ConfigManager.HookConfigStore.getConfig()
-        if (config.workMode != ConfigManager.WorkMode.LSPOSED || !config.enabled || !config.isCoordinateReady()) return
+        val base = ConfigManager.HookConfigStore.getConfig()
+        if (base.workMode != ConfigManager.WorkMode.LSPOSED || !base.enabled) return
 
         val (uid, pkgName) = extractIdentityFromHolder(param.thisObject)
-        if (!PackageUidResolver.isUidOrPackageTarget(uid, pkgName, config)) return
+        val config = PackageUidResolver.effectiveConfig(uid, pkgName, base) ?: return
+        if (!config.isCoordinateReady()) return
 
         val args = param.args ?: return
         for (i in args.indices) {
@@ -281,12 +284,13 @@ object LocationHooker {
 
     private fun handleProviderGetLastLocation(param: XC_MethodHook.MethodHookParam) {
         if (param.throwable != null) return
-        val config = ConfigManager.HookConfigStore.getConfig()
-        if (config.workMode != ConfigManager.WorkMode.LSPOSED || !config.enabled || !config.isCoordinateReady()) return
+        val base = ConfigManager.HookConfigStore.getConfig()
+        if (base.workMode != ConfigManager.WorkMode.LSPOSED || !base.enabled) return
 
         val (argUid, argPkg) = extractIdentityFromArgs(param.args)
         val uid = argUid ?: Binder.getCallingUid()
-        if (!PackageUidResolver.isUidOrPackageTarget(uid, argPkg, config)) return
+        val config = PackageUidResolver.effectiveConfig(uid, argPkg, base) ?: return
+        if (!config.isCoordinateReady()) return
 
         val original = param.result as? Location ?: return
         val provider = original.provider
@@ -409,11 +413,11 @@ object LocationHooker {
 
     private fun handleRegistrationActive(reg: Any?) {
         if (reg == null) return
-        val config = ConfigManager.HookConfigStore.getConfig()
-        if (config.workMode != ConfigManager.WorkMode.LSPOSED || !config.enabled || !config.isCoordinateReady()) return
-        if (config.fuzzyMode.isNotEmpty()) return
+        val base = ConfigManager.HookConfigStore.getConfig()
+        if (base.workMode != ConfigManager.WorkMode.LSPOSED || !base.enabled) return
         val (uid, pkgName) = extractIdentityFromHolder(reg)
-        if (!PackageUidResolver.isTargetPackage(uid, pkgName, config)) return
+        val config = PackageUidResolver.effectiveConfig(uid, pkgName, base) ?: return
+        if (!config.isCoordinateReady() || config.fuzzyMode.isNotEmpty()) return
 
         val owner = SafeReflection.callMethodOrNull(reg, "getOwner")
             ?: SafeReflection.getFirstFieldValueOrNull(reg, "this\$0")
@@ -475,7 +479,7 @@ object LocationHooker {
     private fun pushAllActiveRegistrations() {
         SafeReflection.safeRun("LocationHooker.pushAllActiveRegistrations") {
             val config = ConfigManager.HookConfigStore.getConfig()
-            if (config.workMode != ConfigManager.WorkMode.LSPOSED || !config.enabled || !config.isCoordinateReady()) {
+            if (config.workMode != ConfigManager.WorkMode.LSPOSED || !config.enabled) {
                 activeRegistrations.clear()
                 shutdownPusherIfIdleLocked()
                 return@safeRun
@@ -507,13 +511,13 @@ object LocationHooker {
                 return@safeRun
             }
 
-            val config = ConfigManager.HookConfigStore.getConfig()
-            if (config.workMode != ConfigManager.WorkMode.LSPOSED || !config.enabled || !config.isCoordinateReady()) return@safeRun
-            if (config.fuzzyMode.isNotEmpty()) {
-                activeRegistrations.remove(key)
+            // Resolve again at delivery time so a policy change applies to existing registrations.
+            val base = ConfigManager.HookConfigStore.getConfig()
+            val config = PackageUidResolver.effectiveConfig(entry.uid, entry.pkgName, base)
+            if (config == null || !config.isCoordinateReady() || config.fuzzyMode.isNotEmpty()) {
+                activeRegistrations.remove(key, entry)
                 return@safeRun
             }
-            if (!PackageUidResolver.isUidOrPackageTarget(entry.uid, entry.pkgName, config)) return@safeRun
 
             val transport = SafeReflection.callMethodOrNull(reg, "getListener")
                 ?: SafeReflection.getFirstFieldValueOrNull(reg, "mListener", "mTransport")

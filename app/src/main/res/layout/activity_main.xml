@@ -1569,6 +1569,118 @@
                         </com.google.android.material.textfield.TextInputLayout>
                     </LinearLayout>
 
+                    <LinearLayout
+                        android:id="@+id/policyCard"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="12dp"
+                        android:background="@drawable/bg_glass_card"
+                        android:orientation="vertical"
+                        android:padding="16dp">
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/policies"
+                            android:textColor="@color/text_bright"
+                            android:textStyle="bold"
+                            android:textSize="16sp" />
+
+                        <TextView
+                            android:id="@+id/policyHelp"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/policy_help" android:textColor="@color/text_muted" />
+
+                        <LinearLayout
+                            android:id="@+id/policyRows"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:orientation="vertical" />
+
+                        <EditText
+                            android:id="@+id/policyPackage"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:hint="@string/policy_package" android:inputType="textNoSuggestions" />
+
+                        <RadioGroup
+                            android:id="@+id/policyOptions"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical">
+                        <RadioButton
+                            android:id="@+id/policyPoint"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/strategy_fixed" />
+
+                        <RadioButton
+                            android:id="@+id/policyOffset"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/strategy_fuzzy" />
+
+                        <RadioButton
+                            android:id="@+id/policyRoute"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/strategy_route" />
+
+                        <RadioButton
+                            android:id="@+id/policyPass"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/policy_real" />
+
+                        </RadioGroup>
+
+                        <EditText
+                            android:id="@+id/policyLat"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:hint="@string/policy_lat" android:inputType="numberDecimal|numberSigned" />
+
+                        <EditText
+                            android:id="@+id/policyLng"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:hint="@string/policy_lng" android:inputType="numberDecimal|numberSigned" />
+
+                        <EditText
+                            android:id="@+id/policyRadius"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:hint="@string/policy_radius_hint" android:inputType="number" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/policyAdd"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/policy_add" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/policyRemove"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/policy_remove" />
+
+                    </LinearLayout>
+
                     <!-- 位置隐私与参数微调卡片 -->
                     <LinearLayout
                         android:id="@+id/cardProtection"

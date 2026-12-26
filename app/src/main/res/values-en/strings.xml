@@ -351,4 +351,20 @@
     <string name="radius_1000">1,000 m</string>
     <string name="radius_3000">3,000 m</string>
     <string name="radius_5000">5,000 m</string>
+
+    <string name="policies">Per-app policies</string>
+    <string name="policy_help">Enhanced mode only. Tap a selected app or enter a package name, then add a policy and save settings. Up to 64 policies.</string>
+    <string name="policy_package">Installed package name</string>
+    <string name="policy_lat">Latitude (WGS-84)</string>
+    <string name="policy_lng">Longitude (WGS-84)</string>
+    <string name="policy_radius_hint">Radius (500, 1000, 3000 or 5000 m)</string>
+    <string name="policy_real">Use real location</string>
+    <string name="policy_add">Add or update policy</string>
+    <string name="policy_remove">Remove policy for this app</string>
+    <string name="policy_invalid">Check app eligibility, package, settings and policy limit</string>
+    <string name="policy_row">%1$s · %2$s</string>
+
+    <string name="diag_policy">This app or another app sharing its UID has a per-app policy.</string>
+    <string name="diag_pass">The policy passes through the original location.</string>
+    <string name="diag_policy_conflict">Conflicting or unavailable policies for this UID. The original location passes through.</string>
 </resources>

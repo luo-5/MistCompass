@@ -40,6 +40,7 @@ object BackupCodec {
     private fun fields(c: MockConfig) = JSONObject().apply {
         put("workMode", c.workMode.name)
         put("fuzzyMode", c.fuzzyMode)
+        put("appPolicies", c.appPolicies)
         put("fuzzyRadius", c.fuzzyRadius)
         put("globalMode", c.globalMode)
         put("targetPackages", JSONArray(c.targetPackages.toList()))
@@ -122,6 +123,7 @@ object BackupCodec {
         return MockConfig(
             workMode = WorkMode.entries.firstOrNull { it.name == item.opt("workMode") } ?: defaults.workMode,
             fuzzyMode = item.opt("fuzzyMode") as? String ?: "",
+            appPolicies = item.opt("appPolicies") as? String ?: "",
             fuzzyRadius = long("fuzzyRadius", 1000L),
             globalMode = flag("globalMode"),
             targetPackages = RestrictedPackages.filterAllowed(packages).first,

@@ -32,8 +32,8 @@ object AutoStop {
             ) return true
             if (c.workMode == WorkMode.LSPOSED && wall >= c.stopAtWall) return true
         }
-        if (!c.stopAfterRoute || !c.routeEnabled || c.routeLoopMode != RouteLoopMode.ONCE) return false
-        if (!c.isRouteReady() || !c.routeSpeedMps.isFinite() || c.routeSpeedMps <= 0) return true
+        if (!c.stopAfterRoute || !c.usesRoute() || c.routeLoopMode != RouteLoopMode.ONCE) return false
+        if (!c.hasValidRoute() || !c.routeSpeedMps.isFinite() || c.routeSpeedMps <= 0) return true
         if (c.routeStartElapsedMs > 0 && elapsed < c.routeStartElapsedMs) return true
         if (c.routeStartElapsedMs == 0L && wall < c.routeStartTimeMs) return true
         return c.routeEngine.distanceMeters < 0.05 ||

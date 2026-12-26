@@ -244,6 +244,7 @@ class MainActivity : AppCompatActivity() {
         outState.putBoolean(STATE_UNSAVED, hasUnsavedChanges)
         if (hasUnsavedChanges) {
             outState.putString("path", playback.routePath)
+            outState.putString("policies", policyEditor.encoded)
             outState.putFloat("rate", playback.routeRate)
             outState.putBoolean("paused", playback.routePaused)
             outState.putLong("offset", playback.routeOffsetMs)
@@ -284,6 +285,7 @@ class MainActivity : AppCompatActivity() {
             binding.bottomNavigationView.selectedItemId = navId
         }
         if (!state.getBoolean(STATE_UNSAVED, false)) return
+        policyEditor.encoded = state.getString("policies").orEmpty()
         playback = playback.copy(routePath = state.getString("path").orEmpty(),
             routePaused = state.getBoolean("paused"), routeOffsetMs = state.getLong("offset"),
             routeRate = state.getFloat("rate", 1f))
@@ -456,6 +458,7 @@ class MainActivity : AppCompatActivity() {
         val isStandalone = (mode == WorkMode.STANDALONE)
         val lsposedEnabled = !isStandalone
         binding.strategyCircle.isEnabled = lsposedEnabled
+        binding.policyCard.visibility = if (lsposedEnabled) View.VISIBLE else View.GONE
         binding.strategyGrid.isEnabled = lsposedEnabled
         if (isStandalone && selectedOffset().isNotEmpty()) binding.strategyOptions.check(R.id.strategyFixed)
         binding.tvWorkModeHint.setText(
@@ -814,7 +817,7 @@ class MainActivity : AppCompatActivity() {
             routeStartElapsedMs = currentRouteStartElapsedMs)
         val next = Playback.change(draft, System.currentTimeMillis(), SystemClock.elapsedRealtime(), paused, rate, seek)
             .copy(routePath = playback.routePath)
-        if (!hasUnsavedChanges && lastSavedConfig.enabled && lastSavedConfig.routeEnabled) {
+        if (!hasUnsavedChanges && lastSavedConfig.enabled && lastSavedConfig.usesRoute()) {
             if (ConfigManager.AppConfigStore.save(this, next)) {
                 lastSavedConfig = ConfigManager.AppConfigStore.load(this)
                 syncPlayback(lastSavedConfig)
@@ -1019,6 +1022,8 @@ class MainActivity : AppCompatActivity() {
         binding.btnResetRouteTimer.setOnClickListener { transport(paused = false, seek = 0.0) }
     }
 
+    private val policyEditor by lazy { PolicyEditor(binding) { markUnsaved(); updateScopeBadge() } }
+
     private fun setupAppsTab() {
         binding.switchGlobalMode.setOnCheckedChangeListener { _, isChecked ->
             if (!isProgrammaticUpdate) {
@@ -1146,7 +1151,7 @@ class MainActivity : AppCompatActivity() {
             binding.tvScopeBadge.setBackgroundResource(R.drawable.bg_glass_pill)
             binding.tvScopeBadge.setTextColor(ContextCompat.getColor(this, R.color.sky_dark))
         } else {
-            val count = selectedPackages.size
+            val count = policyEditor.targets(selectedPackages).size
             binding.tvScopeBadge.text = getString(R.string.scope_count, count)
             binding.tvScopeBadge.setBackgroundResource(R.drawable.bg_glass_pill)
             binding.tvScopeBadge.setTextColor(ContextCompat.getColor(this, R.color.sky_deep))
@@ -1211,6 +1216,7 @@ class MainActivity : AppCompatActivity() {
             }
             val chip = Chip(this).apply {
                 text = appName
+                setOnClickListener { if (getSelectedWorkMode() == WorkMode.LSPOSED) policyEditor.edit(pkg) }
                 isCloseIconVisible = true
                 setChipBackgroundColorResource(R.color.sky_soft_bg)
                 setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_bright))
@@ -1459,6 +1465,7 @@ class MainActivity : AppCompatActivity() {
         })
         if (binding.stopCustom.isChecked) binding.stopCustomMinutes.setText(cfg.stopMinutes.toString())
         binding.stopAfterRoute.isChecked = cfg.stopAfterRoute
+        policyEditor.encoded = cfg.appPolicies
         setWorkMode(cfg.workMode)
         binding.switchEnableMock.isChecked = cfg.enabled
         binding.switchGlobalMode.isChecked = cfg.globalMode
@@ -1559,7 +1566,7 @@ class MainActivity : AppCompatActivity() {
         val pkgs = if (workMode == WorkMode.STANDALONE || global) {
             allowedPkgs
         } else {
-            if (allowedPkgs.isEmpty()) {
+            if (allowedPkgs.isEmpty() && policyEditor.encoded.isEmpty()) {
                 Snackbar.make(binding.root, R.string.msg_invalid_packages, Snackbar.LENGTH_LONG).show()
                 return false
             }
@@ -1567,13 +1574,14 @@ class MainActivity : AppCompatActivity() {
         }
 
         val routeEnabled = binding.switchEnableRoute.isChecked
+        val needsRoute = routeEnabled || (workMode == WorkMode.LSPOSED && policyEditor.hasRoute)
         val rawSLat = binding.etRouteStartLat.text?.toString()?.toDoubleOrNull() ?: Double.NaN
         val rawSLng = binding.etRouteStartLng.text?.toString()?.toDoubleOrNull() ?: Double.NaN
         val rawELat = binding.etRouteEndLat.text?.toString()?.toDoubleOrNull() ?: Double.NaN
         val rawELng = binding.etRouteEndLng.text?.toString()?.toDoubleOrNull() ?: Double.NaN
         val validStart = CoordinateConverter.isValidCoordinate(rawSLat, rawSLng)
         val validEnd = CoordinateConverter.isValidCoordinate(rawELat, rawELng)
-        if (routeEnabled && (!validStart || !validEnd)) {
+        if (needsRoute && (!validStart || !validEnd)) {
             Snackbar.make(binding.root, R.string.msg_invalid_route_coords, Snackbar.LENGTH_LONG).show()
             return false
         }
@@ -1609,9 +1617,9 @@ class MainActivity : AppCompatActivity() {
                 kotlin.math.abs(eLat - lastSavedConfig.routeEndInputLat) > 1e-7 ||
                 kotlin.math.abs(eLng - lastSavedConfig.routeEndInputLng) > 1e-7
             )
-        val routeTurnedOn = routeEnabled && (!lastSavedConfig.routeEnabled ||
+        val routeTurnedOn = needsRoute && (!lastSavedConfig.usesRoute() ||
             (binding.switchEnableMock.isChecked && !lastSavedConfig.enabled))
-        if (routeEnabled && (currentRouteStartTimeMs <= 0L || routeTurnedOn || endpointsChanged)) {
+        if (needsRoute && (currentRouteStartTimeMs <= 0L || routeTurnedOn || endpointsChanged)) {
             currentRouteStartTimeMs = System.currentTimeMillis()
             currentRouteStartElapsedMs = SystemClock.elapsedRealtime()
         }
@@ -1631,6 +1639,7 @@ class MainActivity : AppCompatActivity() {
             else -> 0L
         }
         val draft = MockConfig(
+            appPolicies = policyEditor.encoded,
             fuzzyMode = selectedOffset(),
             fuzzyRadius = when (binding.radiusOptions.checkedRadioButtonId) {
                 R.id.radius500 -> 500

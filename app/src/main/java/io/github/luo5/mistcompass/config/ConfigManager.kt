@@ -136,9 +136,14 @@ object ConfigManager {
         val fuzzyMode: String = "",
         val fuzzyRadius: Long = 1000L,
         val fuzzySalt: Long = 0L,
+        val appPolicies: String = "",
         val updatedAt: Long = 0L,
         val configVersion: Long = 0L
     ) {
+        val policies by lazy { AppPolicyResolver.decode(appPolicies) }
+        fun usesRoute() = routeEnabled || (workMode == WorkMode.LSPOSED &&
+            policies.values.any { it.kind == AppPolicyResolver.Kind.ROUTE })
+
         val routeEngine by lazy {
             PolylineRouteEngine(PolylineRouteEngine.decode(routePath).ifEmpty {
                 listOf(LatLng(routeStartWgsLat, routeStartWgsLng), LatLng(routeEndWgsLat, routeEndWgsLng))
@@ -150,8 +155,11 @@ object ConfigManager {
         }
 
         fun isRouteReady(): Boolean {
-            return routeEnabled &&
-                routeStartTimeMs > 0L &&
+            return routeEnabled && hasValidRoute()
+        }
+
+        fun hasValidRoute(): Boolean {
+            return routeStartTimeMs > 0L &&
                 CoordinateConverter.isValidCoordinate(routeStartWgsLat, routeStartWgsLng) &&
                 CoordinateConverter.isValidCoordinate(routeEndWgsLat, routeEndWgsLng)
         }
@@ -231,6 +239,7 @@ object ConfigManager {
             fuzzyMode = cleanMode(config.fuzzyMode, config.workMode),
             fuzzyRadius = cleanRadius(config.fuzzyRadius),
             fuzzySalt = config.fuzzySalt.coerceAtLeast(0L),
+            appPolicies = AppPolicyResolver.encode(AppPolicyResolver.decode(config.appPolicies)),
             targetPackages = allowedPackages,
             inputLat = inputLat,
             inputLng = inputLng,
@@ -426,6 +435,7 @@ object ConfigManager {
                 .putString("fuzzy_mode", normalized.fuzzyMode)
                 .putLong("fuzzy_radius", normalized.fuzzyRadius)
                 .putLong("fuzzy_salt", normalized.fuzzySalt)
+                .putString("app_policies", normalized.appPolicies)
                 .putLong(KEY_UPDATED_AT, normalized.updatedAt)
                 .putLong(KEY_CONFIG_VERSION, normalized.configVersion)
                 .commit()
@@ -700,6 +710,7 @@ object ConfigManager {
             fuzzyMode = cleanMode(safeGetString(prefs, "fuzzy_mode", "").orEmpty(), workMode),
             fuzzyRadius = cleanRadius(safeGetLong(prefs, "fuzzy_radius", 1000L)),
             fuzzySalt = safeGetLong(prefs, "fuzzy_salt", 0L).coerceAtLeast(0L),
+            appPolicies = AppPolicyResolver.encode(AppPolicyResolver.decode(safeGetString(prefs, "app_policies", "").orEmpty())),
             updatedAt = safeGetLong(prefs, KEY_UPDATED_AT, 0L),
             configVersion = safeGetLong(prefs, KEY_CONFIG_VERSION, 0L)
         )

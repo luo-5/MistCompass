@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.os.Binder
 import android.os.Process
 import android.os.SystemClock
+import io.github.luo5.mistcompass.config.AppPolicyResolver
 import io.github.luo5.mistcompass.config.ConfigManager
 import io.github.luo5.mistcompass.config.ConfigManager.MockConfig
 import io.github.luo5.mistcompass.config.RestrictedPackages
@@ -74,53 +75,27 @@ object PackageUidResolver {
         }
     }
 
-    /**
-     * 判断当前 Binder 调用方 UID 是否命中目标包名。
-     */
-    fun isCallingUidTarget(config: MockConfig): Boolean {
-        if (config.workMode != ConfigManager.WorkMode.LSPOSED) return false
-        if (!config.enabled || (!config.globalMode && config.targetPackages.isEmpty())) return false
-        val callingUid = Binder.getCallingUid()
-        return isUidOrPackageTarget(callingUid, null, config)
+    // Binder-only APIs (Wi-Fi and cell information) must resolve the complete UID too.
+    fun isCallingUidTarget(config: MockConfig): Boolean =
+        effectiveConfig(Binder.getCallingUid(), null, config) != null
+
+    fun effectiveConfig(uid: Int?, pkg: String?, config: MockConfig): MockConfig? {
+        if (!config.enabled || config.workMode != ConfigManager.WorkMode.LSPOSED) return null
+        if (uid == null || uid < 0 || uid % PER_USER_RANGE < Process.FIRST_APPLICATION_UID) return null
+        return evaluateEffective(uid, pkg, getPackagesForUid(uid), config)
     }
 
-    /**
-     * 判断给定 UID 或显式携带的包名是否命中目标配置。
-     * 显式排除系统核心 UID（appId < Process.FIRST_APPLICATION_UID），防止影响系统关键服务。
-     */
-    fun isUidOrPackageTarget(
+    internal fun evaluateEffective(
         uid: Int?,
-        fallbackPackageName: String?,
+        pkg: String?,
+        packages: Set<String>,
         config: MockConfig
-    ): Boolean {
-        if (config.workMode != ConfigManager.WorkMode.LSPOSED) return false
-        if (!config.enabled) return false
-        return isTargetPackage(uid, fallbackPackageName, config)
-    }
-
-    /**
-     * 判断给定 UID 或包名是否在配置的目标包名集合中（不检查 enabled 总开关）。
-     * 显式排除系统核心 UID（appId < Process.FIRST_APPLICATION_UID），防止影响系统关键服务。
-     * 全局模式下若 getPackagesForUid 返回空集，严禁 Fail-Open 放行，而是降级校验 fallbackPackageName；
-     * 两者皆为空或命中受限名单/模块自身时一律 Fail-Closed 返回 false。
-     */
-    fun isTargetPackage(
-        uid: Int?,
-        fallbackPackageName: String?,
-        config: MockConfig
-    ): Boolean {
-        val pkgs = if (uid != null && uid >= 0 && (uid % PER_USER_RANGE) >= Process.FIRST_APPLICATION_UID) {
-            getPackagesForUid(uid)
-        } else {
-            emptySet()
-        }
-        return evaluateTargetPackage(
-            uid = uid,
-            resolvedPackages = pkgs,
-            fallbackPackageName = fallbackPackageName,
-            config = config,
-            firstApplicationUid = Process.FIRST_APPLICATION_UID
-        )
+    ): MockConfig? {
+        // Never rely on an explicit package alone. Unresolved or mismatched identities
+        // could conceal another package sharing this UID, including a restricted one.
+        if (uid == null || packages.isEmpty() || (pkg != null && pkg !in packages)) return null
+        if (config.appPolicies.isEmpty() && !evaluateTargetPackage(uid, packages, pkg, config)) return null
+        return AppPolicyResolver.effective(config, pkg, uid, packages)
     }
 
     internal fun evaluateTargetPackage(

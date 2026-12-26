@@ -12,6 +12,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import io.github.luo5.mistcompass.R
+import io.github.luo5.mistcompass.config.AppPolicyResolver.Kind
 import io.github.luo5.mistcompass.config.AutoStop
 import io.github.luo5.mistcompass.config.ConfigManager
 import io.github.luo5.mistcompass.config.EffectiveScopeEvaluator
@@ -98,8 +99,8 @@ class DiagnosticsActivity : AppCompatActivity() {
         if (pkg.isEmpty()) return
         val uid = runCatching { packageManager.getApplicationInfo(pkg, 0).uid }.getOrNull()
         val packages = uid?.let { runCatching { packageManager.getPackagesForUid(it)?.toSet() }.getOrNull() }
-        val reason = EffectiveScopeEvaluator.evaluate(cfg, pkg, uid, state, packages.orEmpty())
-        val message = when (reason) {
+        val finding = EffectiveScopeEvaluator.explain(cfg, pkg, uid, state, packages.orEmpty())
+        val message = when (finding.reason) {
             Reason.UNKNOWN -> R.string.diag_unknown
             Reason.RESTRICTED -> R.string.diag_restricted
             Reason.SELF -> R.string.diag_self
@@ -113,8 +114,27 @@ class DiagnosticsActivity : AppCompatActivity() {
             Reason.GLOBAL -> R.string.diag_global
             Reason.SELECTED -> R.string.diag_selected
             Reason.OUTSIDE -> R.string.diag_outside
+            Reason.APP_POLICY -> R.string.diag_policy
+            Reason.EXPLICIT_PASS -> R.string.diag_pass
+            Reason.POLICY_UNAVAILABLE -> R.string.diag_policy_conflict
         }
-        binding.result.text = listOfNotNull(pkg, getString(message),
+        val strategy = finding.policy?.let { policy ->
+            when (policy.kind) {
+                Kind.FIXED_POINT -> getString(R.string.strategy_fixed)
+                Kind.ROUTE -> getString(R.string.strategy_route)
+                Kind.FUZZY_PRIVACY -> {
+                    val radius = when (policy.radius) {
+                        500L -> R.string.radius_500
+                        3000L -> R.string.radius_3000
+                        5000L -> R.string.radius_5000
+                        else -> R.string.radius_1000
+                    }
+                    getString(R.string.strategy_fuzzy) + " · " + getString(radius)
+                }
+                Kind.PASSTHROUGH -> getString(R.string.diag_pass)
+            }
+        }
+        binding.result.text = listOfNotNull(pkg, getString(message), strategy,
             if (standalone) getString(R.string.notice_standalone_apps_scope) else null).joinToString("\n\n")
     }
 

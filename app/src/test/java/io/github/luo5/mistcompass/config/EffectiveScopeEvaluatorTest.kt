@@ -2,6 +2,8 @@
 // Copyright (C) 2026 luo-5
 package io.github.luo5.mistcompass.config
 
+import io.github.luo5.mistcompass.config.AppPolicyResolver.Kind
+import io.github.luo5.mistcompass.config.AppPolicyResolver.Policy
 import io.github.luo5.mistcompass.config.ConfigManager.WorkMode
 import io.github.luo5.mistcompass.config.EffectiveScopeEvaluator.Reason
 import io.github.luo5.mistcompass.config.EffectiveScopeEvaluator.Runtime
@@ -56,6 +58,40 @@ class EffectiveScopeEvaluatorTest {
         assertEquals(Reason.GLOBAL, reason(cfg.copy(globalMode = true), "org.example.other"))
         assertEquals(Reason.MODULE_UNCONFIRMED, reason(state = ready.copy(moduleResponded = false)))
         assertEquals(Reason.CONFIG_UNAVAILABLE, reason(state = ready.copy(configReadable = false)))
+    }
+
+    @Test fun perAppPolicyPrecedesDefaultsAndReportsConfiguredStrategy() {
+        for (global in listOf(true, false)) {
+            for (policy in listOf(Policy(Kind.FIXED_POINT, 1.0, 2.0), Policy(Kind.FUZZY_PRIVACY, radius = 3000L),
+                Policy(Kind.ROUTE))) {
+                val c = cfg.copy(globalMode = global, targetPackages = emptySet(), routeStartTimeMs = 1L,
+                    appPolicies = AppPolicyResolver.encode(mapOf(pkg to policy)))
+                val finding = EffectiveScopeEvaluator.explain(c, pkg, 110000, ready, setOf(pkg))
+                assertEquals(Reason.APP_POLICY, finding.reason)
+                assertEquals(policy.kind, finding.policy?.kind)
+                if (policy.kind == Kind.FUZZY_PRIVACY) assertEquals(3000L, finding.policy?.radius)
+                assertEquals(Reason.MODULE_UNCONFIRMED, reason(c, state = ready.copy(moduleResponded = false)))
+                assertEquals(Reason.CONFIG_UNAVAILABLE, reason(c, state = ready.copy(configReadable = false)))
+            }
+        }
+    }
+
+    @Test fun hardExclusionsAndSharedPassOverrideEveryPolicy() {
+        val other = "org.example.other"
+        val c = cfg.copy(globalMode = true, appPolicies = AppPolicyResolver.encode(mapOf(
+            pkg to Policy(Kind.FIXED_POINT, 1.0, 2.0), other to Policy(Kind.PASSTHROUGH)
+        )))
+        val missingRoute = cfg.copy(appPolicies = AppPolicyResolver.encode(mapOf(pkg to Policy(Kind.ROUTE))))
+        assertEquals(Reason.POLICY_UNAVAILABLE, reason(missingRoute))
+        assertEquals(Reason.EXPLICIT_PASS, reason(c, other))
+        assertEquals(Reason.EXPLICIT_PASS, reason(c, packages = setOf(pkg, other)))
+        assertEquals(Reason.UNKNOWN, reason(c, packages = emptySet()))
+        assertEquals(Reason.SELF, reason(c, packages = setOf(pkg, ConfigManager.MODULE_PACKAGE_NAME)))
+        assertEquals(Reason.CORE, reason(c, uid = 100001, packages = setOf(pkg, ConfigManager.MODULE_PACKAGE_NAME)))
+        for (restricted in RestrictedPackages.ALL) {
+            assertEquals(Reason.RESTRICTED, reason(c, uid = 100001, packages = setOf(pkg, other, restricted)))
+            assertEquals(Reason.RESTRICTED, reason(c, uid = 110000, packages = setOf(pkg, restricted)))
+        }
     }
 
     @Test fun standaloneRuntime() {

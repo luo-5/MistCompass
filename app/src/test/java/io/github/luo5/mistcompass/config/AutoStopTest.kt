@@ -9,6 +9,18 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class AutoStopTest {
+    @org.junit.Test fun separateAppRouteAlsoExpires() {
+        val policy = AppPolicyResolver.Policy(AppPolicyResolver.Kind.ROUTE)
+        val c = ConfigManager.MockConfig(
+            enabled = true, workMode = ConfigManager.WorkMode.LSPOSED,
+            appPolicies = AppPolicyResolver.encode(mapOf("org.example.route" to policy)),
+            stopAfterRoute = true, routeLoopMode = io.github.luo5.mistcompass.util.RouteLoopMode.ONCE,
+            routeStartTimeMs = 1L, routeStartElapsedMs = 1L, routeSpeedMps = 100f
+        )
+        org.junit.Assert.assertTrue(AutoStop.expired(c, 1_000_000_000L, 1_000_000_000L))
+        org.junit.Assert.assertFalse(AutoStop.expired(c.copy(appPolicies = ""), 1_000_000_000L, 1_000_000_000L))
+    }
+
     private val start = MockConfig(enabled = true, stopMinutes = 1)
     private val armed = AutoStop.arm(start, MockConfig(), 500000, 2000)
 
