@@ -290,6 +290,10 @@ object ConfigManager {
             return getWorldReadablePrefs(context) != null
         }
 
+        fun privateVersion(context: Context): Long = safeGetLong(
+            context.getSharedPreferences(PRIVATE_PREFS_NAME, Context.MODE_PRIVATE), KEY_CONFIG_VERSION, 0L
+        )
+
         fun loadPrivate(context: Context): MockConfig {
             val privatePrefs = context.getSharedPreferences(PRIVATE_PREFS_NAME, Context.MODE_PRIVATE)
             return readFromSharedPreferences(privatePrefs)

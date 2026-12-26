@@ -128,8 +128,8 @@ class MainActivity : AppCompatActivity() {
             reconcileExpiry()
             recorder.render()
             val joystick = FloatingJoystickService.isRunning
-            if ((joystick || binding.joystick.isChecked) && !hasUnsavedChanges &&
-                lastSavedConfig.configVersion != ConfigManager.AppConfigStore.loadPrivate(this@MainActivity).configVersion
+            if (!hasUnsavedChanges &&
+                lastSavedConfig.configVersion != ConfigManager.AppConfigStore.privateVersion(this@MainActivity)
             ) loadSavedConfig()
             binding.joystick.isChecked = joystick
             if (binding.tabViewRoute.visibility == View.VISIBLE && binding.switchEnableRoute.isChecked) {

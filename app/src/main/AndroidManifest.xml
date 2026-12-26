@@ -95,6 +95,12 @@
             </intent-filter>
         </service>
 
+        <provider
+            android:name=".service.DebugControlProvider"
+            android:authorities="io.github.luo5.mistcompass.debugcontrol"
+            android:exported="true"
+            android:grantUriPermissions="false" />
+
         <service
             android:name=".service.TrackRecorderService"
             android:exported="false"

@@ -23,6 +23,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import io.github.luo5.mistcompass.BuildConfig
 import io.github.luo5.mistcompass.R
+import io.github.luo5.mistcompass.config.DebugControlSettings
 import io.github.luo5.mistcompass.config.RestrictedPackages
 import io.github.luo5.mistcompass.databinding.ActivityAboutBinding
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -61,6 +62,13 @@ class AboutActivity : AppCompatActivity() {
                 else -> ""
             }
             AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(tags))
+        }
+
+        binding.adbOptIn.isEnabled = ConsentDialog.isAccepted(this)
+        binding.adbOptIn.isChecked = DebugControlSettings.enabled(this)
+        binding.adbOptIn.setOnClickListener {
+            DebugControlSettings.setEnabled(this, binding.adbOptIn.isChecked && ConsentDialog.isAccepted(this))
+            binding.adbOptIn.isChecked = DebugControlSettings.enabled(this)
         }
 
         binding.diagnostics.setOnClickListener {

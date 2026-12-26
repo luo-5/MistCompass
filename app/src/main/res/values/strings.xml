@@ -448,4 +448,8 @@
 
     <string name="sky_summary">模拟卫星 %1$d 颗</string>
     <string name="sky_satellite">PRN %1$d，仰角 %2$d°，方位角 %3$d°，信噪比 %4$d</string>
+
+    <string name="adb_title">开发者 ADB 调试控制</string>
+    <string name="adb_switch">允许本机 Shell 或 Root 调试</string>
+    <string name="adb_explanation">默认关闭。开启后，已授权的本机 Shell 或 Root 可设置模拟坐标、载入 GPX、启动或停止模拟并读取状态摘要。</string>
 </resources>

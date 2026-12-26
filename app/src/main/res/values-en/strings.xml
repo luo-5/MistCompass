@@ -438,4 +438,8 @@
 
     <string name="sky_summary">%1$d simulated satellites</string>
     <string name="sky_satellite">PRN %1$d, elevation %2$d°, azimuth %3$d°, SNR %4$d</string>
+
+    <string name="adb_title">Developer ADB control</string>
+    <string name="adb_switch">Allow local shell or root control</string>
+    <string name="adb_explanation">Off by default. When enabled, the local shell or root can set simulated coordinates, load GPX, start or stop simulation and read a status summary.</string>
 </resources>

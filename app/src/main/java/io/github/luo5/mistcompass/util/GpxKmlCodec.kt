@@ -18,14 +18,14 @@ object GpxKmlCodec {
     private val decimal = Regex("""[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?""")
     private val tuple = Regex("""\S+""")
 
-    fun parse(bytes: ByteArray): List<LatLng> {
+    fun parse(bytes: ByteArray, gpxOnly: Boolean = false): List<LatLng> {
         require(bytes.size in 1..MAX_BYTES)
         try {
             // Check the exact characters the parser receives. Android SAX implementations
             // do not all support the same feature switches for rejecting DTDs.
             val text = Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString().removePrefix("\uFEFF")
             require('\u0000' !in text && !text.contains("<!DOCTYPE", true) && !text.contains("<!ENTITY", true))
-            val handler = TrackHandler()
+            val handler = TrackHandler(gpxOnly)
             val parser = SAXParserFactory.newInstance().apply {
                 isNamespaceAware = true
                 isValidating = false
@@ -38,7 +38,7 @@ object GpxKmlCodec {
         }
     }
 
-    private class TrackHandler : DefaultHandler() {
+    private class TrackHandler(private val gpxOnly: Boolean) : DefaultHandler() {
         val points = ArrayList<LatLng>()
         private val stack = ArrayList<String>()
         private var coordinates: StringBuilder? = null
@@ -51,7 +51,7 @@ object GpxKmlCodec {
             require(stack.size < 64 && coordinates == null)
             val parent = stack.lastOrNull()
             stack.add(localName)
-            if (parent == null) require(localName == "gpx" || localName == "kml")
+            if (parent == null) require(localName == "gpx" || (!gpxOnly && localName == "kml"))
             if (stack.first() == "gpx") {
                 when (localName) {
                     "trkpt", "rtept", "wpt" -> add(attrs.getValue("lat"), attrs.getValue("lon"))
@@ -80,9 +80,12 @@ object GpxKmlCodec {
             raw?.trim()?.takeIf { it.length <= 64 && decimal.matches(it) }?.toDoubleOrNull()
 
         private fun add(latitude: String?, longitude: String?) {
-            val lat = number(latitude) ?: return
-            val lng = number(longitude) ?: return
-            if (!CoordinateConverter.isValidCoordinate(lat, lng)) return
+            val lat = number(latitude)
+            val lng = number(longitude)
+            if (lat == null || lng == null || !CoordinateConverter.isValidCoordinate(lat, lng)) {
+                require(!gpxOnly)
+                return
+            }
             require(points.size < MAX_POINTS)
             points.add(LatLng(lat, lng))
         }

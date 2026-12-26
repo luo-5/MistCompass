@@ -49,6 +49,29 @@
 
 ---
 
+### 开发者使用本机 ADB 调试
+
+仅在自有或获授权的测试设备上使用。完成首启同意后，在“关于”中打开“开发者 ADB 调试控制”。此开关默认关闭，仅存应用私有目录，不能由命令或方案导入开启。关闭开关会拒绝后续命令，包括状态查询。请先停止不再需要的模拟。
+
+ContentProvider 只接受本机 Shell（UID 2000）和 Root（UID 0），先检查调用者，再核对同意记录与开关。仅支持以下五个动作，所有写入都会校验配置并强制过滤受限包，不提供修改排除清单的指令。独立模式需先在系统中取得模拟位置授权，增强模式需先在界面保存范围并保证框架配置可用。录制与模拟不能同时运行。
+
+~~~sh
+uri=content://io.github.luo5.mistcompass.debugcontrol
+adb shell content call --uri "$uri" --method get_status
+adb shell content call --uri "$uri" --method set_point --extra lat:s:31.2304 --extra lng:s:121.4737 --extra crs:s:WGS84
+adb shell content call --uri "$uri" --method start
+adb shell content call --uri "$uri" --method stop
+
+# 在调试主机上将 UTF-8 GPX 文件编码为单行标准 Base64
+track=$(base64 < test.gpx | tr -d '\r\n')
+adb shell content call --uri "$uri" --method set_route_gpx --arg "$track"
+~~~
+
+- `set_point` 接收十进制纬度与经度，`crs` 可为 `WGS84`（默认）或 `GCJ02`。
+- `set_route_gpx` 接收 2–2000 个有效点，解码后文件不得超过 64 KiB。命令行长度还受调试环境限制；更大的文件请从轨迹页导入。Base64 仅为编码，命令行与历史记录可能包含输入的坐标。
+- 两个设置动作保留当前启停状态。`start` 和 `stop` 控制已保存的模拟。`ok` 表示命令处理结果，服务实际运行状态可再用 `get_status` 查询。该动作只返回工作模式、开关、服务和策略状态及目标数量。
+- 接口不接受文件路径、网络地址或任意配置字段。未满足三项授权条件时抛出 `SecurityException`，校验失败返回 `ok=false`。
+
 ## 三、本地编译
 
 ```powershell
