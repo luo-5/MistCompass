@@ -6,7 +6,6 @@
     <color name="sky_dark">#115E59</color>
     <color name="sky_soft_bg">#CCFBF1</color>
     <color name="sky_track_bg">#99F6E4</color>
-    <color name="sky_soft_bg_translucent">#B8CCFBF1</color>
     <color name="sky_border">#5214B8A6</color>
     <color name="sky_border_strong">#B00F766E</color>
     <color name="sky_glow">#4714B8A6</color>
@@ -15,15 +14,11 @@
     <color name="sakura_primary">#F59E0B</color>
     <color name="sakura_deep">#D97706</color>
     <color name="sakura_accent">#FB923C</color>
-    <color name="sakura_soft_bg">#CCFEF3C7</color>
-    <color name="sakura_border">#61F59E0B</color>
 
     <!-- 微雾高透卡片令牌 -->
     <color name="glass_card_bg">#E6FFFFFF</color>
     <color name="glass_card_bg_solid">#F0FDFA</color>
-    <color name="glass_card_border">#E6FFFFFF</color>
     <color name="glass_card_border_sky">#5214B8A6</color>
-    <color name="glass_card_border_sakura">#6BF59E0B</color>
     <color name="glass_header_bg">#D9FFFFFF</color>
     <color name="glass_bottom_nav_bg">#F2FFFFFF</color>
     <color name="glass_bubble_bg">#F7FFFFFF</color>
@@ -38,11 +33,7 @@
     <color name="text_on_primary">#FFFFFF</color>
 
     <!-- 状态指示颜色 -->
-    <color name="status_ok_bg">#C2CCFBF1</color>
-    <color name="status_ok_border">#14B8A6</color>
-    <color name="status_ok_fg">#0F766E</color>
     <color name="status_warn_bg">#C2FEF3C7</color>
-    <color name="status_warn_border">#F59E0B</color>
     <color name="status_warn_fg">#92400E</color>
 
     <!-- 渐变按钮颜色 -->
@@ -51,15 +42,6 @@
     <color name="btn_unsaved_start">#D97706</color>
     <color name="btn_unsaved_end">#F59E0B</color>
 
-    <!-- Material 3 基础色彩映射 -->
-    <color name="md_theme_primary">#0F766E</color>
-    <color name="md_theme_onPrimary">#FFFFFF</color>
-    <color name="md_theme_primaryContainer">#CCFBF1</color>
-    <color name="md_theme_onPrimaryContainer">#115E59</color>
-    <color name="md_theme_surface">#F0FDFA</color>
-    <color name="md_theme_onSurface">#0F172A</color>
-    <color name="md_theme_surfaceVariant">#E2E8F0</color>
-    <color name="md_theme_onSurfaceVariant">#475569</color>
     <color name="canvas_start">#F8FAFC</color>
     <color name="canvas_center">#E6FFFA</color>
     <color name="canvas_end">#CCFBF1</color>
