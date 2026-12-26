@@ -75,6 +75,8 @@
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
                 android:paddingHorizontal="4dp"
+                android:maxLines="1"
+                android:ellipsize="end"
                 android:text="@string/tile_custom"
                 android:textColor="@color/sky_dark"
                 android:textSize="11sp"
@@ -92,7 +94,8 @@
             android:focusable="true"
             android:gravity="center"
             android:paddingHorizontal="10dp"
-            android:text="@string/btn_jump_coords"
+            android:minWidth="48dp"
+            android:text="@string/map_find"
             android:textColor="@color/sky_deep"
             android:textSize="12sp"
             android:textStyle="bold" />
@@ -210,5 +213,41 @@
             android:textSize="14sp"
             android:textStyle="bold" />
     </LinearLayout>
+
+    <ScrollView
+        android:id="@+id/mapPanel"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top"
+        android:layout_marginHorizontal="12dp"
+        android:layout_marginTop="76dp"
+        android:layout_marginBottom="12dp"
+        android:background="@color/glass_card_bg_solid"
+        android:clickable="true"
+        android:elevation="8dp"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="12dp">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/closePanel"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="end"
+                android:minHeight="48dp"
+                android:text="@string/action_close" />
+
+            <LinearLayout
+                android:id="@+id/mapFields"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+        </LinearLayout>
+    </ScrollView>
 
 </FrameLayout>

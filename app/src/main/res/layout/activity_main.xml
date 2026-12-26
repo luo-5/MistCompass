@@ -674,6 +674,14 @@
 
                     </LinearLayout>
 
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/geoTools"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/geo_title" />
+
                     <!-- 常用地点收藏夹卡片 -->
                     <LinearLayout
                         android:id="@+id/cardFavorites"

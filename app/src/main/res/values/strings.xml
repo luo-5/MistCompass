@@ -377,4 +377,27 @@
     <string name="diag_policy">应用或同一 UID 的应用已绑定独立策略。</string>
     <string name="diag_pass">已指定放行真实位置。</string>
     <string name="diag_policy_conflict">同一 UID 的策略冲突或不可用，放行真实位置。</string>
+
+    <string name="map_find">搜索</string>
+    <string name="city_hint">离线搜索城市（中文或英文）</string>
+    <string name="city_empty">未找到匹配的城市</string>
+    <string name="source_name">瓦片源名称</string>
+    <string name="source_error">检查模板与名称（1–48 字，保留 OSM 和 OpenStreetMap），最多保存 12 个源</string>
+    <string name="geo_title">离线地理工具箱</string>
+    <string name="geo_intro">近似转换结果仅供研究参考，不具备测绘精度。每行输入一对纬度、经度，支持十进制度或度分秒。</string>
+    <string name="geo_text">坐标或 Geohash</string>
+    <string name="geo_from">输入坐标系</string>
+    <string name="geo_to">输出坐标系</string>
+    <string name="geo_convert">批量转换坐标</string>
+    <string name="geo_dms">转为度分秒</string>
+    <string name="geo_decimal">转为十进制度</string>
+    <string name="geo_measure">测量两点距离和初始方位角</string>
+    <string name="geo_measure_result">%1$.1f 米 · %2$.3f 千米 · %3$.2f°</string>
+    <string name="geo_precision">Geohash 精度（1–12）</string>
+    <string name="geo_encode">编码为 Geohash</string>
+    <string name="geo_decode">解码为 WGS-84 中心点</string>
+    <string name="geo_error">请检查输入格式、行数和取值范围</string>
+    <string name="geo_wgs">WGS-84</string>
+    <string name="geo_gcj">GCJ-02</string>
+    <string name="geo_bd">BD-09</string>
 </resources>

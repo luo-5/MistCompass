@@ -64,6 +64,11 @@
             android:label="@string/title_map_picker" />
 
         <activity
+            android:name=".ui.GeoToolsActivity"
+            android:exported="false"
+            android:label="@string/geo_title" />
+
+        <activity
             android:name=".ui.DiagnosticsActivity"
             android:exported="false"
             android:label="@string/diag_title" />

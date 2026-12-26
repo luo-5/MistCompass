@@ -367,4 +367,27 @@
     <string name="diag_policy">This app or another app sharing its UID has a per-app policy.</string>
     <string name="diag_pass">The policy passes through the original location.</string>
     <string name="diag_policy_conflict">Conflicting or unavailable policies for this UID. The original location passes through.</string>
+
+    <string name="map_find">Search</string>
+    <string name="city_hint">Search cities offline in Chinese or English</string>
+    <string name="city_empty">No matching city</string>
+    <string name="source_name">Tile source name</string>
+    <string name="source_error">Check the template and name (1–48 characters, OSM and OpenStreetMap reserved). Up to 12 sources.</string>
+    <string name="geo_title">Offline geographic tools</string>
+    <string name="geo_intro">Approximate conversions for research only, unsuitable for surveying. Enter one latitude and longitude pair per line in decimal degrees or DMS.</string>
+    <string name="geo_text">Coordinates or Geohash</string>
+    <string name="geo_from">Source reference system</string>
+    <string name="geo_to">Target reference system</string>
+    <string name="geo_convert">Convert coordinates</string>
+    <string name="geo_dms">Convert to DMS</string>
+    <string name="geo_decimal">Convert to decimal degrees</string>
+    <string name="geo_measure">Measure distance and initial bearing</string>
+    <string name="geo_measure_result">%1$.1f m · %2$.3f km · %3$.2f°</string>
+    <string name="geo_precision">Geohash precision (1–12)</string>
+    <string name="geo_encode">Encode Geohash</string>
+    <string name="geo_decode">Decode to WGS-84 center</string>
+    <string name="geo_error">Check the format, line count and values</string>
+    <string name="geo_wgs">WGS-84</string>
+    <string name="geo_gcj">GCJ-02</string>
+    <string name="geo_bd">BD-09</string>
 </resources>

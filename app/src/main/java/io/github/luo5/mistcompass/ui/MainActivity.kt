@@ -204,6 +204,7 @@ class MainActivity : AppCompatActivity() {
         setupLocationTab()
         setupStrategy()
         setupProfiles()
+        binding.geoTools.setOnClickListener { startActivity(Intent(this, GeoToolsActivity::class.java)) }
         setupAutoStop()
         renderRecents()
         setupRouteTab()
