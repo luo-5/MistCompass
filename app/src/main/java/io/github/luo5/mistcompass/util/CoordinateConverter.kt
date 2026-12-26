@@ -43,7 +43,6 @@ object CoordinateConverter {
     private const val EARTH_RADIUS_METERS = 6371000.0
     private const val METERS_PER_DEGREE_LAT = 111320.0
 
-    private val COORD_NUMBER_REGEX = Regex("""[-+]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][-+]?\d+)?""")
 
     /**
      * 判断坐标是否在中华人民共和国境内粗略边界之外。
@@ -134,14 +133,8 @@ object CoordinateConverter {
      * 从文本（如地图拾取器复制的 "39.908823, 116.397470" 或带空格的字符串）中解析经纬度。
      * 约定顺序为「纬度, 经度」。
      */
-    fun parseLatLngText(raw: String): LatLng? {
-        if (raw.isBlank()) return null
-        val matches = COORD_NUMBER_REGEX.findAll(raw.trim()).take(3).toList()
-        if (matches.size != 2) return null
-        val lat = matches[0].value.toDoubleOrNull() ?: return null
-        val lng = matches[1].value.toDoubleOrNull() ?: return null
-        return if (isValidCoordinate(lat, lng)) LatLng(lat, lng) else null
-    }
+    fun parseLatLngText(raw: String): LatLng? =
+        CoordinateTextParser.parse(raw)?.takeUnless { it.reversed }?.point
 
     /**
      * 计算两点之间的球面距离（米）。

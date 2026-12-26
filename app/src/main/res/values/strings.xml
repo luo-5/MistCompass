@@ -303,4 +303,10 @@
     <string name="auto_restored">已自动恢复真实位置</string>
     <string name="recent_title">最近足迹 · WGS-84（点击切换至定点并保存当前设置）</string>
     <string name="clear_recents">清空足迹</string>
+
+    <string name="hint_altitude">海拔（−500 至 10000 m）</string>
+    <string name="hint_interval">推送间隔（500 至 5000 ms）</string>
+    <string name="invalid_parameters">海拔应为 −500 至 10000 米，间隔应为 500 至 5000 整数毫秒</string>
+    <string name="reverse_hint">经度可能在前，可交换后填入</string>
+    <string name="reverse_apply">交换填入</string>
 </resources>

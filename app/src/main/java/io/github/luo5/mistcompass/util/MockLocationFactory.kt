@@ -20,7 +20,11 @@ object MockLocationFactory {
         val bearingDegrees: Float,
         val preserveMockFlag: Boolean,
         val satellites: Int?
-    )
+    ) {
+        val verticalAccuracyMeters get() = (accuracyMeters * 1.2f).coerceAtLeast(3f)
+        val speedAccuracyMps get() = if (speedMps > 0f) 0.5f else 0.1f
+        val bearingAccuracyDegrees get() = if (speedMps > 0f) 8f else 15f
+    }
 
     fun computeSample(
         provider: String,
@@ -67,7 +71,7 @@ object MockLocationFactory {
         val accMax = config.accuracyMaxMeters.takeIf { it.isFinite() }?.coerceIn(accMin, 500.0f) ?: accMin
         val accuracy = if (accMax > accMin) accMin + rng.nextFloat() * (accMax - accMin) else accMin
         val baseAlt = config.altitudeMeters.takeIf { it.isFinite() } ?: 45.0
-        val altitude = baseAlt + (rng.nextDouble() - 0.5) * 0.6
+        val altitude = (baseAlt + (rng.nextDouble() - 0.5) * 0.6).coerceIn(-500.0, 10000.0)
         val sats = if (provider == "gps") rng.nextInt(9, 16) else null
 
         return Sample(

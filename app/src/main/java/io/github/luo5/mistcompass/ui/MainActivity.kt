@@ -38,6 +38,7 @@ import io.github.luo5.mistcompass.config.FavoriteLocationStore
 import io.github.luo5.mistcompass.config.RestrictedPackages
 import io.github.luo5.mistcompass.databinding.ActivityMainBinding
 import io.github.luo5.mistcompass.service.StandaloneLocationService
+import io.github.luo5.mistcompass.util.CoordinateTextParser
 import io.github.luo5.mistcompass.util.CoordinateConverter
 import io.github.luo5.mistcompass.util.LatLng
 import io.github.luo5.mistcompass.util.MockLocationFactory
@@ -56,7 +57,6 @@ class MainActivity : AppCompatActivity() {
 
     private var currentRouteStartTimeMs: Long = 0L
     private var currentRouteStartElapsedMs: Long = 0L
-    private var currentAltitudeMeters: Double = 45.0
     private var pendingStandaloneStart: Boolean = false
     private var lastSavedConfig: MockConfig = MockConfig()
     private val selectedPackages = LinkedHashSet<String>()
@@ -236,6 +236,8 @@ class MainActivity : AppCompatActivity() {
             outState.putString(STATE_PKGS, selectedPackages.joinToString("\n"))
             outState.putString(STATE_ACC_MIN, binding.etAccuracyMin.text?.toString().orEmpty())
             outState.putString(STATE_ACC_MAX, binding.etAccuracyMax.text?.toString().orEmpty())
+            outState.putString(STATE_ALTITUDE, binding.etAltitude.text?.toString().orEmpty())
+            outState.putString(STATE_INTERVAL, binding.etPushInterval.text?.toString().orEmpty())
             outState.putString(STATE_JITTER, binding.etJitterMeters.text?.toString().orEmpty())
             outState.putBoolean(STATE_BLOCK_WIFI, binding.switchBlockWifi.isChecked)
             outState.putBoolean(STATE_BLOCK_CELL, binding.switchBlockCell.isChecked)
@@ -293,6 +295,8 @@ class MainActivity : AppCompatActivity() {
         renderSelectedAppChips()
         binding.etAccuracyMin.setText(state.getString(STATE_ACC_MIN, ""))
         binding.etAccuracyMax.setText(state.getString(STATE_ACC_MAX, ""))
+        binding.etAltitude.setText(state.getString(STATE_ALTITUDE, ""))
+        binding.etPushInterval.setText(state.getString(STATE_INTERVAL, ""))
         binding.etJitterMeters.setText(state.getString(STATE_JITTER, ""))
         binding.switchBlockWifi.isChecked = state.getBoolean(STATE_BLOCK_WIFI, true)
         binding.switchBlockCell.isChecked = state.getBoolean(STATE_BLOCK_CELL, true)
@@ -832,6 +836,8 @@ class MainActivity : AppCompatActivity() {
         }
         binding.etAccuracyMin.addTextChangedListener(protectionWatcher)
         binding.etAccuracyMax.addTextChangedListener(protectionWatcher)
+        binding.etAltitude.addTextChangedListener(protectionWatcher)
+        binding.etPushInterval.addTextChangedListener(protectionWatcher)
         binding.etJitterMeters.addTextChangedListener(protectionWatcher)
 
         binding.switchBlockWifi.setOnCheckedChangeListener { _, _ -> if (!isProgrammaticUpdate) markUnsaved() }
@@ -1166,22 +1172,31 @@ class MainActivity : AppCompatActivity() {
             return
         }
         val text = clip.getItemAt(0).coerceToText(this)?.toString().orEmpty()
-        val parsed = CoordinateConverter.parseLatLngText(text)
+        val parsed = CoordinateTextParser.parse(text)
         if (parsed == null) {
             Snackbar.make(binding.root, R.string.msg_clipboard_empty, Snackbar.LENGTH_SHORT).show()
             return
         }
-        binding.etLatitude.setText(String.format(Locale.US, "%.6f", parsed.lat))
-        binding.etLongitude.setText(String.format(Locale.US, "%.6f", parsed.lng))
-        markUnsaved()
-        updateWgsPreview()
-        Snackbar.make(binding.root, R.string.msg_clipboard_parsed, Snackbar.LENGTH_SHORT).show()
+        fun applyPoint() {
+            val p = parsed.point
+            val point = if (parsed.wgs84) convertToCurrentCrs(p.lat, p.lng, CoordSystem.WGS84) else p
+            binding.etLatitude.setText(String.format(Locale.US, "%.6f", point.lat))
+            binding.etLongitude.setText(String.format(Locale.US, "%.6f", point.lng))
+            markUnsaved()
+            updateWgsPreview()
+            Snackbar.make(binding.root, R.string.msg_clipboard_parsed, Snackbar.LENGTH_SHORT).show()
+        }
+        if (parsed.reversed) {
+            Snackbar.make(binding.root, R.string.reverse_hint, Snackbar.LENGTH_LONG)
+                .setAction(R.string.reverse_apply) { applyPoint() }.show()
+        } else {
+            applyPoint()
+        }
     }
 
     private fun loadSavedConfig() {
         val cfg = ConfigManager.AppConfigStore.load(this)
         lastSavedConfig = cfg
-        currentAltitudeMeters = cfg.altitudeMeters
         isProgrammaticUpdate = true
 
         binding.stopOptions.check(when (cfg.stopMinutes) {
@@ -1215,6 +1230,8 @@ class MainActivity : AppCompatActivity() {
 
         binding.etAccuracyMin.setText(String.format(Locale.US, "%.1f", cfg.accuracyMinMeters))
         binding.etAccuracyMax.setText(String.format(Locale.US, "%.1f", cfg.accuracyMaxMeters))
+        binding.etAltitude.setText(cfg.altitudeMeters.toString())
+        binding.etPushInterval.setText(cfg.pushIntervalMs.toString())
         binding.etJitterMeters.setText(String.format(Locale.US, "%.2f", cfg.jitterMeters))
 
         binding.switchEnableRoute.isChecked = cfg.routeEnabled
@@ -1301,6 +1318,12 @@ class MainActivity : AppCompatActivity() {
         val eLat = if (validEnd) rawELat else lastSavedConfig.routeEndInputLat
         val eLng = if (validEnd) rawELng else lastSavedConfig.routeEndInputLng
 
+        val altitude = binding.etAltitude.text.toString().toDoubleOrNull()
+        val interval = binding.etPushInterval.text.toString().toLongOrNull()
+        if (altitude == null || altitude !in -500.0..10000.0 || interval == null || interval !in 500L..5000L) {
+            Snackbar.make(binding.root, R.string.invalid_parameters, Snackbar.LENGTH_LONG).show()
+            return false
+        }
         val accMinRaw = binding.etAccuracyMin.text?.toString()?.toFloatOrNull()
         val accMaxRaw = binding.etAccuracyMax.text?.toString()?.toFloatOrNull()
         val jitterRaw = binding.etJitterMeters.text?.toString()?.toDoubleOrNull()
@@ -1359,7 +1382,8 @@ class MainActivity : AppCompatActivity() {
             accuracyMinMeters = minOf(accMin, accMax),
             accuracyMaxMeters = maxOf(accMin, accMax),
             jitterMeters = jitter,
-            altitudeMeters = currentAltitudeMeters.takeIf { it.isFinite() } ?: 45.0,
+            altitudeMeters = altitude,
+            pushIntervalMs = interval,
             routeEnabled = routeEnabled,
             routeStartInputLat = sLat,
             routeStartInputLng = sLng,
@@ -1552,6 +1576,8 @@ class MainActivity : AppCompatActivity() {
         private const val STATE_PKGS = "state_pkgs"
         private const val STATE_ACC_MIN = "state_acc_min"
         private const val STATE_ACC_MAX = "state_acc_max"
+        private const val STATE_ALTITUDE = "state_altitude"
+        private const val STATE_INTERVAL = "state_interval"
         private const val STATE_JITTER = "state_jitter"
         private const val STATE_BLOCK_WIFI = "state_block_wifi"
         private const val STATE_BLOCK_CELL = "state_block_cell"
