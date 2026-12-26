@@ -22,6 +22,7 @@ import android.provider.Settings
 import android.view.ContextThemeWrapper
 import android.view.Display
 import android.view.Gravity
+import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.WindowManager.LayoutParams
@@ -36,7 +37,8 @@ import io.github.luo5.mistcompass.config.ConfigManager.WorkMode
 import io.github.luo5.mistcompass.ui.ConsentDialog
 import io.github.luo5.mistcompass.ui.JoystickView
 import io.github.luo5.mistcompass.ui.MainActivity
-import io.github.luo5.mistcompass.util.JoystickKinematics
+import io.github.luo5.mistcompass.util.ForegroundSession
+import io.github.luo5.mistcompass.util.JoystickMotion
 import io.github.luo5.mistcompass.util.JoystickKinematics.Step
 import io.github.luo5.mistcompass.util.LatLng
 import io.github.luo5.mistcompass.util.RootShellHelper
@@ -53,37 +55,42 @@ class FloatingJoystickService : Service() {
 
     private lateinit var mode: WorkMode
     private var expectedVersion = -1L
-    private var position = Step(LatLng(0.0, 0.0), 0f, 0f)
-    private var lastStep = 0L
-    private var lastWrite = 0L
-    private var lastCheck = 0L
+    private val writerToken = Any()
+    @Volatile private var closing = false
+    private var motion: JoystickMotion? = null
+
+    private val session = ForegroundSession(
+        authorized = { allowed(this, AppConfigStore.load(this)) },
+        promote = ::showNotification,
+        attach = ::beginSession,
+        detach = ::removeOverlay,
+        demote = { stopForeground(STOP_FOREGROUND_REMOVE) },
+        publish = {
+            isRunning = it
+            RuntimeChanges.notifyUi()
+        }
+    )
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent == null || intent.action == CLOSE) {
-            stopSelf()
-            return START_NOT_STICKY
-        }
-        if (overlay != null) return START_NOT_STICKY
-        try {
-            showNotification()
-            val saved = AppConfigStore.load(this)
-            if (!allowed(this, saved)) {
-                stopSelf()
-                return START_NOT_STICKY
-            }
-            mode = saved.workMode
-            expectedVersion = saved.configVersion
-            position = Step(LatLng(saved.wgs84Lat, saved.wgs84Lng), saved.joystickSpeed, saved.joystickBearing)
-            attachOverlay()
-            isRunning = true
-            lastStep = SystemClock.elapsedRealtime()
-            main.postDelayed(tick, TICK_MS)
-        } catch (_: RuntimeException) {
-            stopSelf()
-        }
+        if (intent?.action != START || !session.start()) endSession()
         return START_NOT_STICKY
+    }
+
+    private fun beginSession() {
+        val saved = synchronized(AppConfigStore) {
+            val current = AppConfigStore.load(this)
+            check(allowed(this, current))
+            latestWriter = writerToken
+            current
+        }
+        mode = saved.workMode
+        expectedVersion = saved.configVersion
+        val initial = Step(LatLng(saved.wgs84Lat, saved.wgs84Lng), saved.joystickSpeed, saved.joystickBearing)
+        motion = JoystickMotion(initial, ::scheduleTick, ::sync)
+        attachOverlay()
+        motion?.start()
     }
 
     private fun showNotification() {
@@ -122,7 +129,7 @@ class FloatingJoystickService : Service() {
             LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, LayoutParams.TYPE_APPLICATION_OVERLAY,
             LayoutParams.FLAG_NOT_FOCUSABLE or LayoutParams.FLAG_NOT_TOUCH_MODAL, PixelFormat.TRANSLUCENT
         ).apply {
-            gravity = Gravity.TOP or Gravity.LEFT
+            gravity = Gravity.TOP or Gravity.START
             y = (72 * resources.displayMetrics.density).toInt()
             layoutInDisplayCutoutMode = LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER
             if (Build.VERSION.SDK_INT >= 30) {
@@ -132,13 +139,20 @@ class FloatingJoystickService : Service() {
         }
         val local = ContextCompat.getContextForLanguage(host)
         val view = JoystickView(ContextThemeWrapper(local, R.style.Theme_MistCompass))
-        view.onClose = { stopSelf() }
+        view.onClose = ::endSession
+        view.onMotion = { active -> motion?.change(active, SystemClock.elapsedRealtime()) }
         view.onDrag = { dx, dy -> reposition(dx, dy) }
         view.onCollapse = { mini ->
             collapsed = mini
             dragX = if (mini) layout.x + view.width / 2 else layout.x
         }
         view.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> main.post { reposition() } }
+        view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) = Unit
+            override fun onViewDetachedFromWindow(v: View) {
+                if (!closing && overlay === v) main.post { if (!closing) endSession() }
+            }
+        })
         overlay = view
         windows.addView(view, layout)
     }
@@ -161,7 +175,8 @@ class FloatingJoystickService : Service() {
             }
             val maxX = (size.x - view.width).coerceAtLeast(0)
             val maxY = (size.y - view.height).coerceAtLeast(0)
-            dragX = (dragX + dx).coerceIn(0, maxX)
+            val deltaX = if (view.layoutDirection == View.LAYOUT_DIRECTION_RTL) -dx else dx
+            dragX = (dragX + deltaX).coerceIn(0, maxX)
             val x = if (!collapsed) dragX else if (dragX < maxX / 2) 0 else maxX
             val y = (layout.y + dy).coerceIn(0, maxY)
             if (layout.x != x || layout.y != y) {
@@ -170,7 +185,7 @@ class FloatingJoystickService : Service() {
                 windows.updateViewLayout(view, layout)
             }
         } catch (_: RuntimeException) {
-            stopSelf()
+            endSession()
         }
     }
 
@@ -179,24 +194,18 @@ class FloatingJoystickService : Service() {
         main.post { reposition() }
     }
 
-    private val tick = object : Runnable {
-        override fun run() {
-            val view = overlay ?: return
-            val now = SystemClock.elapsedRealtime()
-            val moving = position.speed > 0f
-            position = JoystickKinematics.step(position.point, view.dx, view.dy, view.gear, now - lastStep)
-            lastStep = now
-            val released = moving && position.speed == 0f
-            if (released || (position.speed > 0f && now - lastWrite >= WRITE_MS)) {
-                sync(position)
-                lastWrite = now
-                lastCheck = now
-            } else if (now - lastCheck >= CHECK_MS) {
-                sync(null)
-                lastCheck = now
-            }
-            main.postDelayed(this, TICK_MS)
+    private val tick = Runnable {
+        val view = overlay
+        if (view == null || !view.isAttachedToWindow) {
+            endSession()
+            return@Runnable
         }
+        motion?.tick(SystemClock.elapsedRealtime(), view.dx, view.dy, view.gear)
+    }
+
+    private fun scheduleTick(delay: Long?) {
+        main.removeCallbacks(tick)
+        if (delay != null && !closing) main.postDelayed(tick, delay)
     }
 
     // The single writer owns expectedVersion after startup. No queued sample can
@@ -206,6 +215,7 @@ class FloatingJoystickService : Service() {
         worker.execute {
             val valid = runCatching {
                 synchronized(AppConfigStore) {
+                    if (latestWriter !== writerToken || (closing && sample?.speed != 0f)) return@execute
                     val current = AppConfigStore.load(context)
                     if (current.configVersion != expectedVersion || current.workMode != mode ||
                         !allowed(context, current)
@@ -227,32 +237,38 @@ class FloatingJoystickService : Service() {
             }.getOrDefault(false)
             if (!valid) {
                 expectedVersion = -1L
-                main.post { if (overlay != null) stopSelf() }
+                if (!closing) main.post { if (!closing) endSession() }
             }
         }
     }
 
-    override fun onTaskRemoved(rootIntent: Intent?) {
+    private fun removeOverlay() {
+        closing = true
+        main.removeCallbacksAndMessages(null)
+        motion?.close()
+        motion = null
+        worker.shutdown()
+        val view = overlay ?: return
+        overlay = null
+        windows.removeViewImmediate(view)
+    }
+
+    private fun endSession() {
+        session.close()
         stopSelf()
     }
 
+    override fun onTaskRemoved(rootIntent: Intent?) = endSession()
+
     override fun onDestroy() {
-        isRunning = false
-        main.removeCallbacksAndMessages(null)
-        overlay?.let { view ->
-            overlay = null
-            runCatching { windows.removeViewImmediate(view) }
-            if (position.speed > 0f) sync(position.copy(speed = 0f))
-        }
-        worker.shutdown()
-        stopForeground(STOP_FOREGROUND_REMOVE)
+        session.close()
         super.onDestroy()
     }
 
     companion object {
-        private const val TICK_MS = 50L
-        private const val CHECK_MS = 500L
-        private const val WRITE_MS = 1_000L
+        // Compared under the AppConfigStore lock. A late write cannot cross into a new session.
+        private var latestWriter: Any? = null
+        private const val START = "io.github.luo5.mistcompass.action.START_JOYSTICK"
         private const val CHANNEL = "mistcompass_joystick"
         private const val NOTIFICATION = 1101
         private const val CLOSE = "io.github.luo5.mistcompass.action.CLOSE_JOYSTICK"
@@ -273,7 +289,7 @@ class FloatingJoystickService : Service() {
 
         fun start(context: Context) {
             check(allowed(context, AppConfigStore.load(context)))
-            ContextCompat.startForegroundService(context, Intent(context, FloatingJoystickService::class.java))
+            ContextCompat.startForegroundService(context, Intent(context, FloatingJoystickService::class.java).setAction(START))
         }
 
         fun stop(context: Context) {

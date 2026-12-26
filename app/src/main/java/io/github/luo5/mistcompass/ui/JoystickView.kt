@@ -10,6 +10,7 @@ import android.graphics.Path
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.widget.Button
@@ -24,6 +25,7 @@ class JoystickView(context: Context) : LinearLayout(context) {
     var onDrag: (Int, Int) -> Unit = { _, _ -> }
     var onClose: () -> Unit = {}
     var onCollapse: (Boolean) -> Unit = {}
+    var onMotion: (Boolean) -> Unit = {}
 
     private var paused = false
     private var locked = false
@@ -43,6 +45,13 @@ class JoystickView(context: Context) : LinearLayout(context) {
     private val touch = dp(48)
     private val sizes = intArrayOf(dp(112), dp(136), dp(160))
     private var sizeIndex = 1
+
+    private val needle = Path().apply {
+        moveTo(-6f, 0f)
+        lineTo(0f, -17f)
+        lineTo(6f, 0f)
+        close()
+    }
 
     private val pad = Pad()
     private val panel = LinearLayout(context).apply {
@@ -126,13 +135,14 @@ class JoystickView(context: Context) : LinearLayout(context) {
 
     private fun changePause(value: Boolean) {
         paused = value
-        if (!locked) resetStick()
+        if (!locked) resetStick() else onMotion(dx != 0.0 || dy != 0.0)
         refresh()
     }
 
     private fun resetStick() {
         stickX = 0.0
         stickY = 0.0
+        onMotion(false)
         pad.invalidate()
     }
 
@@ -206,6 +216,7 @@ class JoystickView(context: Context) : LinearLayout(context) {
                 val scale = maxOf(range.toDouble(), distance)
                 stickX = x / scale
                 stickY = y / scale
+                onMotion(true)
                 invalidate()
             }
             return true
@@ -249,6 +260,7 @@ class JoystickView(context: Context) : LinearLayout(context) {
         }
         private var lastX = 0
         private var lastY = 0
+        private var dragged = false
 
         init {
             contentDescription = context.getString(icon.description)
@@ -260,11 +272,35 @@ class JoystickView(context: Context) : LinearLayout(context) {
             if (icon != Icon.DRAG) return super.onTouchEvent(event)
             val x = event.rawX.roundToInt()
             val y = event.rawY.roundToInt()
-            if (event.actionMasked == MotionEvent.ACTION_MOVE && event.pointerCount == 1) {
-                onDrag(x - lastX, y - lastY)
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> dragged = false
+                MotionEvent.ACTION_MOVE -> if (event.pointerCount == 1 && (x != lastX || y != lastY)) {
+                    dragged = true
+                    onDrag(x - lastX, y - lastY)
+                }
+                MotionEvent.ACTION_UP -> if (!dragged) performClick()
             }
             lastX = x
             lastY = y
+            return true
+        }
+
+        override fun performClick(): Boolean {
+            if (icon != Icon.DRAG) return super.performClick()
+            super.performClick()
+            return requestFocus()
+        }
+
+        override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+            if (icon != Icon.DRAG) return super.onKeyDown(keyCode, event)
+            val step = dp(16)
+            when (keyCode) {
+                KeyEvent.KEYCODE_DPAD_LEFT -> onDrag(-step, 0)
+                KeyEvent.KEYCODE_DPAD_RIGHT -> onDrag(step, 0)
+                KeyEvent.KEYCODE_DPAD_UP -> onDrag(0, -step)
+                KeyEvent.KEYCODE_DPAD_DOWN -> onDrag(0, step)
+                else -> return super.onKeyDown(keyCode, event)
+            }
             return true
         }
 
@@ -299,12 +335,6 @@ class JoystickView(context: Context) : LinearLayout(context) {
                     canvas.drawCircle(0f, 0f, 22f, paint)
                     canvas.rotate(26f)
                     paint.style = Paint.Style.FILL
-                    val needle = Path().apply {
-                        moveTo(-6f, 0f)
-                        lineTo(0f, -17f)
-                        lineTo(6f, 0f)
-                        close()
-                    }
                     canvas.drawPath(needle, paint)
                     canvas.rotate(180f)
                     paint.color = accent

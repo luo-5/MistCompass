@@ -148,12 +148,14 @@ class SatelliteSkyView @JvmOverloads constructor(
         canvas.drawText(directions[3], -offset, labelOffset, text)
         pen.color = ink
         pen.style = Paint.Style.FILL
-        for ((point, label) in marks) {
+        for (i in marks.indices) {
+            val (point, label) = marks[i]
             if (point === label) continue
             canvas.drawLine(point.x, point.y, label.x, label.y, pen)
             canvas.drawCircle(point.x, point.y, 2.5f * dp, pen)
         }
-        for ((_, label, prn, arc) in marks) {
+        for (i in marks.indices) {
+            val (_, label, prn, arc) = marks[i]
             val x = label.x
             val y = label.y
             pen.style = Paint.Style.FILL

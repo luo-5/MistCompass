@@ -28,6 +28,7 @@ import io.github.luo5.mistcompass.R
 import io.github.luo5.mistcompass.config.RecordingGuard
 import io.github.luo5.mistcompass.ui.ConsentDialog
 import io.github.luo5.mistcompass.ui.MainActivity
+import io.github.luo5.mistcompass.util.ForegroundSession
 import io.github.luo5.mistcompass.util.LatLng
 import io.github.luo5.mistcompass.util.TrackRecorderBuffer
 
@@ -36,50 +37,55 @@ class TrackRecorderService : Service(), LocationListener {
     private val main = Handler(Looper.getMainLooper())
     private val notifications by lazy { requireNotNull(getSystemService(NotificationManager::class.java)) }
     private val locations by lazy { requireNotNull(getSystemService(LocationManager::class.java)) }
-    private var ownsGuard = false
-    private var stopping = false
     private var coarse = false
     private var provider = ""
     private var lastFixNanos = 0L
 
+    private val session = ForegroundSession(
+        canPromote = { hasLocationPermission(this) },
+        authorized = ::authorized,
+        acquire = { RecordingGuard.tryStart(this) },
+        promote = ::showNotification,
+        attach = ::startListening,
+        detach = {
+            main.removeCallbacksAndMessages(null)
+            locations.removeUpdates(this)
+        },
+        release = { RecordingGuard.finish() },
+        demote = { stopForeground(STOP_FOREGROUND_REMOVE) },
+        publish = {
+            isRunning = it
+            RuntimeChanges.notifyUi()
+        }
+    )
+
     override fun onBind(intent: Intent?): IBinder? = null
 
-    @SuppressLint("MissingPermission")
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action != START || stopping) {
+        if (intent?.action != START) {
             endSession()
-            return START_NOT_STICKY
-        }
-        if (ownsGuard) return START_NOT_STICKY
-        try {
-            coarse = !granted(Manifest.permission.ACCESS_FINE_LOCATION)
-            val text = ContextCompat.getContextForLanguage(this)
-            val title = text.getString(R.string.recorder_title)
-            notifications.createNotificationChannel(NotificationChannel(CHANNEL, title, NotificationManager.IMPORTANCE_LOW))
-            check(authorized())
-            provider = when {
-                !coarse && locations.isProviderEnabled(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
-                locations.isProviderEnabled(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
-                else -> error("No location provider")
-            }
-            ownsGuard = RecordingGuard.tryStart(this)
-            check(ownsGuard)
-            showNotification(title, text)
-            lastFixNanos = SystemClock.elapsedRealtimeNanos()
-            locations.requestLocationUpdates(provider, 1000L, 0f, this, mainLooper)
-            // All callbacks use the main looper. A failed start leaves the previous recording intact.
-            buffer.clear()
-            isRunning = true
-            main.postDelayed(watchdog, 1000L)
-        } catch (_: RuntimeException) {
-            endSession()
+        } else if (!session.start()) {
+            stopSelf()
             val text = ContextCompat.getContextForLanguage(this).getString(R.string.recorder_failed)
             Toast.makeText(this, text, Toast.LENGTH_LONG).show()
         }
         return START_NOT_STICKY
     }
 
-    private fun showNotification(title: String, text: Context) {
+    @SuppressLint("MissingPermission")
+    private fun startListening() {
+        check(authorized())
+        lastFixNanos = SystemClock.elapsedRealtimeNanos()
+        locations.requestLocationUpdates(provider, 1000L, 0f, this, mainLooper)
+        // All callbacks use the main looper. Failed starts leave the previous recording intact.
+        main.postDelayed(watchdog, 1000L)
+        buffer.clear()
+    }
+
+    private fun showNotification() {
+        val text = ContextCompat.getContextForLanguage(this)
+        val title = text.getString(R.string.recorder_title)
+        notifications.createNotificationChannel(NotificationChannel(CHANNEL, title, NotificationManager.IMPORTANCE_LOW))
         val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP), flags)
@@ -99,36 +105,44 @@ class TrackRecorderService : Service(), LocationListener {
         startForeground(NOTIFICATION, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
     }
 
-    private fun granted(permission: String) =
-        ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
+    private fun channelEnabled() =
+        (notifications.getNotificationChannel(CHANNEL)?.importance ?: NotificationManager.IMPORTANCE_NONE) >
+            NotificationManager.IMPORTANCE_NONE
 
-    private fun authorized(): Boolean =
-        ConsentDialog.isAccepted(this) &&
-            granted(if (coarse) Manifest.permission.ACCESS_COARSE_LOCATION else Manifest.permission.ACCESS_FINE_LOCATION) &&
-            (Build.VERSION.SDK_INT < 33 || granted(Manifest.permission.POST_NOTIFICATIONS)) &&
-            notifications.areNotificationsEnabled() &&
-            (notifications.getNotificationChannel(CHANNEL)?.importance ?: NotificationManager.IMPORTANCE_NONE) >
-                NotificationManager.IMPORTANCE_NONE
+    private fun authorized(): Boolean {
+        if (!permitted(this) || !channelEnabled()) return false
+        if (provider.isEmpty()) {
+            coarse = !granted(this, Manifest.permission.ACCESS_FINE_LOCATION)
+            provider = when {
+                !coarse && locations.isProviderEnabled(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
+                locations.isProviderEnabled(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
+                else -> return false
+            }
+        }
+        val permission = if (coarse) Manifest.permission.ACCESS_COARSE_LOCATION else Manifest.permission.ACCESS_FINE_LOCATION
+        return granted(this, permission) && locations.isProviderEnabled(provider)
+    }
 
     // Revocation can silence the provider completely, so callbacks alone cannot detect it.
     private val watchdog = object : Runnable {
         override fun run() {
-            if (!isRunning || stopping) return
-            val ready = runCatching { authorized() && locations.isProviderEnabled(provider) }.getOrDefault(false)
-            if (ready) main.postDelayed(this, 1000L) else endSession()
+            if (session.verify()) main.postDelayed(this, 1000L) else stopSelf()
         }
     }
 
     @Suppress("DEPRECATION")
     override fun onLocationChanged(location: Location) {
-        if (stopping || !isRunning || location.provider != provider) return
+        if (!session.running || location.provider != provider) return
         try {
-            if (!authorized()) return endSession()
+            if (!session.verify()) return stopSelf()
             val mock = if (Build.VERSION.SDK_INT >= 31) location.isMock else location.isFromMockProvider
             val stamp = location.elapsedRealtimeNanos
             if (mock || !location.hasAccuracy() || stamp <= lastFixNanos || stamp > SystemClock.elapsedRealtimeNanos()) return
             val point = LatLng(location.latitude, location.longitude)
-            if (buffer.add(point, location.accuracy, coarse)) lastFixNanos = stamp
+            if (buffer.add(point, location.accuracy, coarse)) {
+                lastFixNanos = stamp
+                RuntimeChanges.notifyUi()
+            }
             if (buffer.size >= TrackRecorderBuffer.MAX_POINTS) endSession()
         } catch (_: RuntimeException) {
             endSession()
@@ -147,22 +161,12 @@ class TrackRecorderService : Service(), LocationListener {
     override fun onTaskRemoved(rootIntent: Intent?) = endSession()
 
     private fun endSession() {
-        stopping = true
-        isRunning = false
-        main.removeCallbacksAndMessages(null)
+        session.close()
         stopSelf()
     }
 
     override fun onDestroy() {
-        stopping = true
-        isRunning = false
-        main.removeCallbacksAndMessages(null)
-        if (ownsGuard) {
-            runCatching { locations.removeUpdates(this) }
-            RecordingGuard.finish()
-            ownsGuard = false
-        }
-        stopForeground(STOP_FOREGROUND_REMOVE)
+        session.close()
         super.onDestroy()
     }
 
@@ -178,7 +182,20 @@ class TrackRecorderService : Service(), LocationListener {
         var isRunning = false
             private set
 
+        private fun granted(context: Context, permission: String) =
+            ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
+
+        private fun hasLocationPermission(context: Context) =
+            granted(context, Manifest.permission.ACCESS_FINE_LOCATION) ||
+                granted(context, Manifest.permission.ACCESS_COARSE_LOCATION)
+
+        private fun permitted(context: Context): Boolean =
+            ConsentDialog.isAccepted(context) && hasLocationPermission(context) &&
+                (Build.VERSION.SDK_INT < 33 || granted(context, Manifest.permission.POST_NOTIFICATIONS)) &&
+                context.getSystemService(NotificationManager::class.java)?.areNotificationsEnabled() == true
+
         fun start(context: Context) {
+            check(hasLocationPermission(context))
             ContextCompat.startForegroundService(context, Intent(context, TrackRecorderService::class.java).setAction(START))
         }
 
