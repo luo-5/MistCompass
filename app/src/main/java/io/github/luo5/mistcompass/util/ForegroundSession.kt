@@ -17,6 +17,7 @@ internal class ForegroundSession(
     var running = false
         private set
     private var closed = false
+    val isClosed: Boolean get() = closed
     private var reserved = false
     private var foreground = false
     private var attaching = false

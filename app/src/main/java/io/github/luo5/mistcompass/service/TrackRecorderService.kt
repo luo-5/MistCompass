@@ -41,7 +41,9 @@ class TrackRecorderService : Service(), LocationListener {
     private var provider = ""
     private var lastFixNanos = 0L
 
-    private val session = ForegroundSession(
+    private var session = createSession()
+
+    private fun createSession() = ForegroundSession(
         canPromote = { hasLocationPermission(this) },
         authorized = ::authorized,
         acquire = { RecordingGuard.tryStart(this) },
@@ -64,10 +66,16 @@ class TrackRecorderService : Service(), LocationListener {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action != START) {
             endSession()
-        } else if (!session.start()) {
-            stopSelf()
-            val text = ContextCompat.getContextForLanguage(this).getString(R.string.recorder_failed)
-            Toast.makeText(this, text, Toast.LENGTH_LONG).show()
+        } else {
+            if (session.isClosed) {
+                provider = ""
+                session = createSession()
+            }
+            if (!session.start()) {
+                stopSelf()
+                val text = ContextCompat.getContextForLanguage(this).getString(R.string.recorder_failed)
+                Toast.makeText(this, text, Toast.LENGTH_LONG).show()
+            }
         }
         return START_NOT_STICKY
     }
@@ -196,7 +204,8 @@ class TrackRecorderService : Service(), LocationListener {
 
         fun start(context: Context) {
             check(hasLocationPermission(context))
-            ContextCompat.startForegroundService(context, Intent(context, TrackRecorderService::class.java).setAction(START))
+            // Started exclusively from foreground UI; use startService() so early permission/FGS denial never triggers ForegroundServiceDidNotStartInTimeException.
+            context.startService(Intent(context, TrackRecorderService::class.java).setAction(START))
         }
 
         fun stop(context: Context) {

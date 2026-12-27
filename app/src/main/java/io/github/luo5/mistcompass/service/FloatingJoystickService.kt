@@ -46,20 +46,31 @@ import java.util.concurrent.Executors
 
 class FloatingJoystickService : Service() {
     private val main = Handler(Looper.getMainLooper())
-    private val worker = Executors.newSingleThreadExecutor()
+    private var worker = Executors.newSingleThreadExecutor()
     private lateinit var windows: WindowManager
     private lateinit var layout: LayoutParams
     private var overlay: JoystickView? = null
     private var collapsed = false
+    private var collapsedEnd = false
     private var dragX = 0
+    private var lastUiModeNight = -1
 
     private lateinit var mode: WorkMode
-    private var expectedVersion = -1L
-    private val writerToken = Any()
+    @Volatile private var expectedVersion = -1L
+    private var writerToken = Any()
     @Volatile private var closing = false
     private var motion: JoystickMotion? = null
+    private val runtimeObserver: () -> Unit = {
+        main.post {
+            if (!closing && overlay != null && !allowed(this, AppConfigStore.load(this))) {
+                endSession()
+            }
+        }
+    }
 
-    private val session = ForegroundSession(
+    private var session = createSession()
+
+    private fun createSession() = ForegroundSession(
         authorized = { allowed(this, AppConfigStore.load(this)) },
         promote = ::showNotification,
         attach = ::beginSession,
@@ -74,7 +85,19 @@ class FloatingJoystickService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action != START || !session.start()) endSession()
+        if (intent?.action != START) {
+            endSession()
+            return START_NOT_STICKY
+        }
+        if (session.isClosed) {
+            closing = false
+            collapsed = false
+            collapsedEnd = false
+            writerToken = Any()
+            if (worker.isShutdown) worker = Executors.newSingleThreadExecutor()
+            session = createSession()
+        }
+        if (!session.start()) endSession()
         return START_NOT_STICKY
     }
 
@@ -87,9 +110,11 @@ class FloatingJoystickService : Service() {
         }
         mode = saved.workMode
         expectedVersion = saved.configVersion
+        lastUiModeNight = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
         val initial = Step(LatLng(saved.wgs84Lat, saved.wgs84Lng), saved.joystickSpeed, saved.joystickBearing)
         motion = JoystickMotion(initial, ::scheduleTick, ::sync)
         attachOverlay()
+        RuntimeChanges.add(runtimeObserver)
         motion?.start()
     }
 
@@ -144,7 +169,13 @@ class FloatingJoystickService : Service() {
         view.onDrag = { dx, dy -> reposition(dx, dy) }
         view.onCollapse = { mini ->
             collapsed = mini
-            dragX = if (mini) layout.x + view.width / 2 else layout.x
+            val maxX = (displayWidth() - view.width).coerceAtLeast(0)
+            if (mini) {
+                dragX = layout.x + view.width / 2
+                collapsedEnd = dragX >= maxX / 2
+            } else {
+                dragX = if (collapsedEnd) maxX else 0
+            }
         }
         view.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> main.post { reposition() } }
         view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
@@ -153,8 +184,21 @@ class FloatingJoystickService : Service() {
                 if (!closing && overlay === v) main.post { if (!closing) endSession() }
             }
         })
-        overlay = view
         windows.addView(view, layout)
+        overlay = view
+    }
+
+    @Suppress("DEPRECATION")
+    private fun displayWidth(): Int {
+        return if (Build.VERSION.SDK_INT >= 30) {
+            val metrics = windows.currentWindowMetrics
+            val bars = metrics.windowInsets.getInsetsIgnoringVisibility(
+                WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
+            )
+            metrics.bounds.width() - bars.left - bars.right
+        } else {
+            Point().also { windows.defaultDisplay.getSize(it) }.x
+        }
     }
 
     @Suppress("DEPRECATION")
@@ -176,8 +220,13 @@ class FloatingJoystickService : Service() {
             val maxX = (size.x - view.width).coerceAtLeast(0)
             val maxY = (size.y - view.height).coerceAtLeast(0)
             val deltaX = if (view.layoutDirection == View.LAYOUT_DIRECTION_RTL) -dx else dx
-            dragX = (dragX + deltaX).coerceIn(0, maxX)
-            val x = if (!collapsed) dragX else if (dragX < maxX / 2) 0 else maxX
+            if (dx != 0) {
+                dragX = (dragX + deltaX).coerceIn(0, maxX)
+                if (collapsed) collapsedEnd = dragX >= maxX / 2
+            } else if (!collapsed) {
+                dragX = dragX.coerceIn(0, maxX)
+            }
+            val x = if (!collapsed) dragX else if (collapsedEnd) maxX else 0
             val y = (layout.y + dy).coerceIn(0, maxY)
             if (layout.x != x || layout.y != y) {
                 layout.x = x
@@ -191,6 +240,11 @@ class FloatingJoystickService : Service() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        val night = newConfig.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        if (night != lastUiModeNight) {
+            lastUiModeNight = night
+            overlay?.applyTheme(ContextThemeWrapper(ContextCompat.getContextForLanguage(this), R.style.Theme_MistCompass))
+        }
         main.post { reposition() }
     }
 
@@ -244,6 +298,7 @@ class FloatingJoystickService : Service() {
 
     private fun removeOverlay() {
         closing = true
+        RuntimeChanges.remove(runtimeObserver)
         main.removeCallbacksAndMessages(null)
         motion?.close()
         motion = null
@@ -289,7 +344,7 @@ class FloatingJoystickService : Service() {
 
         fun start(context: Context) {
             check(allowed(context, AppConfigStore.load(context)))
-            ContextCompat.startForegroundService(context, Intent(context, FloatingJoystickService::class.java).setAction(START))
+            context.startService(Intent(context, FloatingJoystickService::class.java).setAction(START))
         }
 
         fun stop(context: Context) {

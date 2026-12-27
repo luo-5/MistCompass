@@ -63,11 +63,15 @@ class MistCompassTileService : TileService() {
         AutoStop.expired(config, System.currentTimeMillis(), SystemClock.elapsedRealtime())
     )
 
-    private fun update() {
+    private fun update(optimisticStandaloneActive: Boolean = false) {
         val accepted = ConsentDialog.isAccepted(this)
         val config = AppConfigStore.load(this)
         val standalone = config.workMode == WorkMode.STANDALONE
-        val decision = decide(config, accepted)
+        val decision = if (optimisticStandaloneActive && standalone && config.enabled && accepted) {
+            TileDecision.STOP
+        } else {
+            decide(config, accepted)
+        }
         val localized = ContextCompat.getContextForLanguage(this)
         qsTile?.apply {
             label = localized.getString(R.string.tile_label)
@@ -102,22 +106,31 @@ class MistCompassTileService : TileService() {
     private fun openLegacy(intent: Intent) = startActivityAndCollapse(intent)
 
     private fun toggle() {
+        var startedStandalone = false
+        var startAttempted = false
         val handled = runCatching {
             synchronized(AppConfigStore) {
-                val decision = decide(AppConfigStore.load(this), ConsentDialog.isAccepted(this))
-                decision != TileDecision.OPEN_APP && decision != TileDecision.UNAVAILABLE &&
+                val cfg = AppConfigStore.load(this)
+                val decision = decide(cfg, ConsentDialog.isAccepted(this))
+                startAttempted = decision == TileDecision.START
+                val ok = decision != TileDecision.OPEN_APP && decision != TileDecision.UNAVAILABLE &&
                     SimulationControl.setEnabled(this, decision == TileDecision.START)
+                startedStandalone = ok && decision == TileDecision.START && cfg.workMode == WorkMode.STANDALONE
+                ok
             }
         }.getOrDefault(false)
         if (!handled) {
             val intent = Intent(this, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                .putExtra(MainActivity.EXTRA_TILE_START_REQUEST, startAttempted)
             runCatching {
                 if (Build.VERSION.SDK_INT >= 34) {
-                    startActivityAndCollapse(PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_IMMUTABLE))
+                    startActivityAndCollapse(
+                        PendingIntent.getActivity(this, 1, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+                    )
                 } else openLegacy(intent)
             }
         }
-        update()
+        update(optimisticStandaloneActive = startedStandalone)
     }
 }

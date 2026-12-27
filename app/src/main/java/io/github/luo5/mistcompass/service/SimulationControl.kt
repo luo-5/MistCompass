@@ -38,11 +38,17 @@ object SimulationControl {
         if (next === saved && (!standalone || StandaloneLocationService.isRunning)) return true
         if (!AppConfigStore.saveIfCurrent(context, saved.configVersion, next)) return false
         try {
-            if (enabled && standalone) StandaloneLocationService.start(context)
-            else StandaloneLocationService.stop(context)
+            if (enabled && standalone) {
+                StandaloneLocationService.start(context)
+            } else {
+                StandaloneLocationService.stop(context)
+                if (!enabled) FloatingJoystickService.stop(context)
+            }
             true
         } catch (_: RuntimeException) {
-            AppConfigStore.save(context, next.copy(enabled = false))
+            if (!saved.enabled) {
+                AppConfigStore.save(context, next.copy(enabled = false))
+            }
             false
         }
     }

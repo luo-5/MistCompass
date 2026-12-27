@@ -21,10 +21,11 @@ object RootShellHelper {
         var process: java.lang.Process? = null
         var drainThread: Thread? = null
         return try {
+            val userId = Process.myUid() / 100_000
             process = ProcessBuilder(
                 "su",
                 "-c",
-                "appops set $packageName android:mock_location allow"
+                "appops set --user $userId $packageName android:mock_location allow"
             )
                 .redirectErrorStream(true)
                 .start()
