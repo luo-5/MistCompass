@@ -47,6 +47,11 @@ class AutoStopTest {
         val off = AutoStop.arm(armed.copy(stopMinutes = 0), armed, 501000, 3000)
         assertEquals(0L, off.stopAtElapsed)
         assertFalse(AutoStop.expired(off, Long.MAX_VALUE, Long.MAX_VALUE))
+        // Once previous has already expired, saving a new enabled session must arm a fresh timer rather than copying stale deadline.
+        val rearmed = AutoStop.arm(start, armed, 600000, 70000)
+        assertEquals(660000L, rearmed.stopAtWall)
+        assertEquals(130000L, rearmed.stopAtElapsed)
+        assertFalse(AutoStop.expired(rearmed, 600000, 70000))
     }
 
     @Test fun invalidDurationOrOverflowRejected() {

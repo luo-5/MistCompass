@@ -30,4 +30,11 @@ class ProfileStoreTest {
         assertThrows(IllegalArgumentException::class.java) { store.restore("oops".toByteArray()) }
         assertEquals(before, raw)
     }
+
+    @Test fun corruptedStorageRecoversGracefullyInsteadOfLockingOutEdits() {
+        raw = "{corrupted-json"
+        assertTrue(store.list().isEmpty())
+        store.save("recovered", MockConfig(inputLat = 31.2))
+        assertEquals(setOf("recovered"), store.list().keys)
+    }
 }

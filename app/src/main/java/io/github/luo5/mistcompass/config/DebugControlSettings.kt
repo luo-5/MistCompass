@@ -12,6 +12,6 @@ object DebugControlSettings {
     fun enabled(context: Context): Boolean = prefs(context).getBoolean("opt_in", false)
 
     fun setEnabled(context: Context, value: Boolean) = synchronized(ConfigManager.AppConfigStore) {
-        prefs(context).edit().putBoolean("opt_in", value).apply()
+        prefs(context).edit().putBoolean("opt_in", value).commit()
     }
 }

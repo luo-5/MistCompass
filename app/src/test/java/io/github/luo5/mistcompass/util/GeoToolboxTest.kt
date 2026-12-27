@@ -22,7 +22,17 @@ class GeoToolboxTest {
         assertEquals(CoordinateConverter.wgs84ToGcj02(wgs.lat, wgs.lng), gcj)
         assertNotEquals(gcj, wgs)
         close(LatLng(0.006, 0.0065), GeoToolbox.convert(origin, Crs.GCJ02, Crs.BD09))
-        close(LatLng(30.005824201, 120.006561803), GeoToolbox.convert(wgs, Crs.GCJ02, Crs.BD09))
+        close(LatLng(30.006360000, 120.006410000), GeoToolbox.convert(wgs, Crs.GCJ02, Crs.BD09), 1e-6)
+        // Standard BD-09 conversion for GCJ-02 (39.908823, 116.397470) using PI * 3000.0 / 180.0
+        val bjBd = GeoToolbox.convert(LatLng(39.908823, 116.397470), Crs.GCJ02, Crs.BD09)
+        close(LatLng(39.915166242, 116.403842890), bjBd, 1e-7)
+        // Poles and antimeridian must remain valid coordinates without crashing
+        for (edge in listOf(LatLng(90.0, 0.0), LatLng(-90.0, 0.0), LatLng(0.0, 180.0), LatLng(0.0, -180.0))) {
+            val toBd = GeoToolbox.convert(edge, Crs.WGS84, Crs.BD09)
+            val fromBd = GeoToolbox.convert(edge, Crs.BD09, Crs.WGS84)
+            assertTrue(CoordinateConverter.isValidCoordinate(toBd.lat, toBd.lng))
+            assertTrue(CoordinateConverter.isValidCoordinate(fromBd.lat, fromBd.lng))
+        }
         val samples = mapOf(Crs.WGS84 to wgs, Crs.GCJ02 to gcj, Crs.BD09 to bd)
         for ((from, input) in samples) for ((to, expected) in samples) {
             close(expected, GeoToolbox.convert(input, from, to))
@@ -35,7 +45,7 @@ class GeoToolboxTest {
         val result = GeoToolbox.batch("0,0\r\n \n30 120\n", Crs.GCJ02, Crs.BD09)
         assertEquals(2, result.size)
         close(LatLng(0.006, 0.0065), result[0])
-        close(LatLng(30.005824201, 120.006561803), result[1])
+        close(LatLng(30.006360000, 120.006410000), result[1], 1e-6)
         for (text in listOf("", "\r\n ", "0 0\nbad", "90,181", "120,30", "NaN,1", "0,Infinity")) {
             assertThrows(IllegalArgumentException::class.java) { GeoToolbox.batch(text, Crs.WGS84, Crs.BD09) }
         }

@@ -14,8 +14,8 @@ object AutoStop {
         require(c.stopMinutes in 1..MAX_MINUTES)
         val duration = c.stopMinutes * 60_000L
         require(wall in 1..Long.MAX_VALUE - duration && elapsed in 0..Long.MAX_VALUE - duration)
-        // Saving an unrelated edit must not extend an active session.
-        if (previous.enabled && previous.stopMinutes == c.stopMinutes) {
+        // Saving an unrelated edit must not extend an active (non-expired) session.
+        if (previous.enabled && previous.stopMinutes == c.stopMinutes && !expired(previous, wall, elapsed)) {
             return c.copy(stopAtWall = previous.stopAtWall, stopAtElapsed = previous.stopAtElapsed)
         }
         return c.copy(stopAtWall = wall + duration, stopAtElapsed = elapsed + duration)
@@ -33,6 +33,9 @@ object AutoStop {
             if (c.workMode == WorkMode.LSPOSED && wall >= c.stopAtWall) return true
         }
         if (!c.stopAfterRoute || !c.usesRoute() || c.routeLoopMode != RouteLoopMode.ONCE) return false
+        // If only a per-app ROUTE policy exists without an initialized global route, let that policy fail-closed
+        // without aborting unrelated FIXED_POINT / FUZZY_PRIVACY apps.
+        if (!c.routeEnabled && !c.hasValidRoute()) return false
         if (!c.hasValidRoute() || !c.routeSpeedMps.isFinite() || c.routeSpeedMps <= 0) return true
         if (c.routeStartElapsedMs > 0 && elapsed < c.routeStartElapsedMs) return true
         if (c.routeStartElapsedMs == 0L && wall < c.routeStartTimeMs) return true

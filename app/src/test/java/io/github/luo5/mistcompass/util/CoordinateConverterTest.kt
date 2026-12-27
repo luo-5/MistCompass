@@ -73,6 +73,12 @@ class CoordinateConverterTest {
         val zeroJitter = CoordinateConverter.applyRandomJitter(centerLat, centerLng, 0.0)
         assertEquals(centerLat, zeroJitter.lat, 0.0)
         assertEquals(centerLng, zeroJitter.lng, 0.0)
+
+        // Extreme polar jitter (up to max 200m config bound) must always wrap longitude into [-180, 180].
+        repeat(200) {
+            val polar = CoordinateConverter.applyRandomJitter(90.0, 100.0, 200.0)
+            assertTrue("Invalid polar jittered coord: $polar", CoordinateConverter.isValidCoordinate(polar.lat, polar.lng))
+        }
     }
 
     @Test

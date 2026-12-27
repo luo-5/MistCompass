@@ -123,9 +123,7 @@ object CoordinateConverter {
         val dLng = (radius * cos(angle)) / (METERS_PER_DEGREE_LAT * cosLat)
 
         val jitteredLat = (lat + dLat).coerceIn(-90.0, 90.0)
-        var jitteredLng = lng + dLng
-        if (jitteredLng > 180.0) jitteredLng -= 360.0
-        if (jitteredLng < -180.0) jitteredLng += 360.0
+        val jitteredLng = ((lng + dLng + 540.0) % 360.0 + 360.0) % 360.0 - 180.0
         return LatLng(jitteredLat, jitteredLng)
     }
 

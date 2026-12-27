@@ -15,7 +15,7 @@ import kotlin.math.sin
 object GeoToolbox {
     enum class Crs { WGS84, GCJ02, BD09 }
 
-    private const val PHASE = PI * 1000.0 / 180.0
+    private const val PHASE = PI * 3000.0 / 180.0
     private const val ALPHABET = "0123456789bcdefghjkmnpqrstuvwxyz"
 
     private fun LatLng.checked(): LatLng {
@@ -23,21 +23,27 @@ object GeoToolbox {
         return this
     }
 
+    private fun normalize(lat: Double, lng: Double): LatLng {
+        val safeLat = lat.coerceIn(-90.0, 90.0)
+        val safeLng = ((lng + 540.0) % 360.0 + 360.0) % 360.0 - 180.0
+        return LatLng(safeLat, safeLng)
+    }
+
     private fun bdFromGcj(point: LatLng): LatLng {
         val radius = hypot(point.lng, point.lat) + 0.00002 * sin(PHASE * point.lat)
         val angle = atan2(point.lat, point.lng) + 0.000003 * cos(PHASE * point.lng)
-        return LatLng(0.006 + radius * sin(angle), 0.0065 + radius * cos(angle))
+        return normalize(0.006 + radius * sin(angle), 0.0065 + radius * cos(angle))
     }
 
     private fun gcjFromBd(point: LatLng): LatLng {
-        var estimate = LatLng(point.lat - 0.006, point.lng - 0.0065)
+        var estimate = normalize(point.lat - 0.006, point.lng - 0.0065)
         // Refine against the forward transform to reduce residual error in repeated conversions.
         repeat(8) {
             val projected = bdFromGcj(estimate)
             val dy = point.lat - projected.lat
             val dx = point.lng - projected.lng
             if (abs(dx) + abs(dy) < 1e-11) return estimate
-            estimate = LatLng(estimate.lat + dy, estimate.lng + dx)
+            estimate = normalize(estimate.lat + dy, estimate.lng + dx)
         }
         return estimate
     }

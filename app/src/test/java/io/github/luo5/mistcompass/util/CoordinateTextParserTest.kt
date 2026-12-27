@@ -33,12 +33,16 @@ class CoordinateTextParserTest {
 
     @Test fun geoUriWithOptions() {
         assertEquals(LatLng(1.0, -2.25), parse("geo:1,-2.25,3;u=4?z=7")?.point)
+        assertEquals(LatLng(39.9, 116.3), parse("geo:39.9,116.3;crs=wgs84;u=10")?.point)
+        assertEquals(LatLng(39.908823, 116.397470), parse("geo:0,0?q=39.908823,116.397470(Tiananmen)")?.point)
+        assertNull(parse("geo:0,0?q=Beijing"))
         assertTrue(parse("GEO:0,0")!!.wgs84)
     }
 
     @Test fun osmPrefersMarkerOverCenter() {
         val url = "https://www.openstreetmap.org/"
         assertEquals(LatLng(1.0, -2.0), parse(url + "#map=12/1/-2")?.point)
+        assertEquals(LatLng(39.9, 116.3), parse(url + "#layers=N&map=16/39.9/116.3")?.point)
         val marker = parse(url + "?mlon=4&mlat=3#map=10/1/2")!!
         assertEquals(LatLng(3.0, 4.0), marker.point)
         assertTrue(marker.wgs84)
