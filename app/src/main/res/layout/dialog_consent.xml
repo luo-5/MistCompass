@@ -1,155 +1,163 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:orientation="vertical"
-    android:paddingHorizontal="20dp"
-    android:paddingTop="20dp"
-    android:paddingBottom="16dp">
+    android:fillViewport="true"
+    android:scrollbars="vertical">
 
-    <TextView
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="@string/consent_title"
-        android:textColor="@color/text_bright"
-        android:textSize="18sp"
-        android:textStyle="bold" />
-
-    <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:text="@string/consent_intro"
-        android:textColor="@color/sky_deep"
-        android:textSize="12sp" />
-
-    <ScrollView
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_marginTop="12dp"
-        android:layout_weight="1"
-        android:minHeight="120dp"
-        android:background="@drawable/bg_preview_box"
-        android:fillViewport="true"
-        android:padding="12dp">
+        android:orientation="vertical"
+        android:paddingHorizontal="20dp"
+        android:paddingTop="20dp"
+        android:paddingBottom="16dp">
 
         <TextView
-            android:id="@+id/tvConsentSummary"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:lineSpacingExtra="3dp"
-            android:text="@string/consent_summary"
-            android:textColor="@color/text_main"
+            android:text="@string/consent_title"
+            android:textColor="@color/text_bright"
+            android:textSize="18sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="@string/consent_intro"
+            android:textColor="@color/sky_deep"
             android:textSize="12sp" />
-    </ScrollView>
 
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:orientation="horizontal">
+        <androidx.core.widget.NestedScrollView
+            android:layout_width="match_parent"
+            android:layout_height="156dp"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/bg_preview_box"
+            android:fadeScrollbars="false"
+            android:fillViewport="true"
+            android:padding="12dp"
+            android:scrollbars="vertical">
 
-        <TextView
-            android:id="@+id/btnReadFullDisclaimer"
-            android:layout_width="0dp"
-            android:layout_weight="1"
-            android:gravity="center_vertical"
-            android:layout_height="wrap_content"
-            android:minHeight="48dp"
-            android:paddingVertical="4dp"
-            android:paddingHorizontal="4dp"
-            android:text="@string/consent_disclaimer"
-            android:textColor="@color/sky_deep"
-            android:textSize="12sp"
-            android:textStyle="bold" />
+            <TextView
+                android:id="@+id/tvConsentSummary"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:lineSpacingExtra="3dp"
+                android:text="@string/consent_summary"
+                android:textColor="@color/text_main"
+                android:textSize="12sp" />
+        </androidx.core.widget.NestedScrollView>
 
-        <TextView
-            android:id="@+id/btnReadFullTerms"
-            android:layout_width="0dp"
-            android:layout_weight="1"
-            android:gravity="center_vertical"
-            android:layout_height="wrap_content"
-            android:minHeight="48dp"
-            android:paddingVertical="4dp"
-            android:paddingHorizontal="4dp"
-            android:text="@string/consent_terms"
-            android:textColor="@color/sky_deep"
-            android:textSize="12sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/btnReadFullPrivacy"
-            android:layout_width="0dp"
-            android:layout_weight="1"
-            android:gravity="center_vertical"
-            android:layout_height="wrap_content"
-            android:minHeight="48dp"
-            android:paddingVertical="4dp"
-            android:text="@string/consent_privacy"
-            android:textColor="@color/sky_deep"
-            android:textSize="12sp"
-            android:textStyle="bold" />
-    </LinearLayout>
-
-    <com.google.android.material.textfield.TextInputLayout
-        android:id="@+id/tilConsentInput"
-        style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
-        android:hint="@string/consent_hint"
-        app:boxStrokeColor="@color/sky_deep">
-
-        <com.google.android.material.textfield.TextInputEditText
-            android:id="@+id/etConsentInput"
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:enabled="false"
-            android:imeOptions="actionDone"
-            android:inputType="text"
-            android:maxLines="1"
-            android:textSize="14sp" />
-    </com.google.android.material.textfield.TextInputLayout>
+            android:layout_marginTop="8dp"
+            android:orientation="horizontal">
 
-    <TextView
-        android:id="@+id/tvConsentHint"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:text="@string/consent_age"
-        android:textColor="@color/text_muted"
-        android:textSize="11sp" />
+            <TextView
+                android:id="@+id/btnReadFullDisclaimer"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1.35"
+                android:gravity="center_vertical|start"
+                android:minHeight="48dp"
+                android:paddingHorizontal="2dp"
+                android:paddingVertical="4dp"
+                android:text="@string/consent_disclaimer"
+                android:textColor="@color/sky_deep"
+                android:textSize="12sp"
+                android:textStyle="bold" />
 
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="14dp"
-        android:gravity="end"
-        android:orientation="horizontal">
+            <TextView
+                android:id="@+id/btnReadFullTerms"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:minHeight="48dp"
+                android:paddingHorizontal="2dp"
+                android:paddingVertical="4dp"
+                android:text="@string/consent_terms"
+                android:textColor="@color/sky_deep"
+                android:textSize="12sp"
+                android:textStyle="bold" />
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnConsentExit"
-            style="@style/Widget.Material3.Button.TextButton"
-            android:layout_width="0dp"
-            android:layout_weight="1"
-            android:paddingHorizontal="4dp"
+            <TextView
+                android:id="@+id/btnReadFullPrivacy"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:gravity="center_vertical|end"
+                android:minHeight="48dp"
+                android:paddingHorizontal="2dp"
+                android:paddingVertical="4dp"
+                android:text="@string/consent_privacy"
+                android:textColor="@color/sky_deep"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <com.google.android.material.textfield.TextInputLayout
+            android:id="@+id/tilConsentInput"
+            style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:minHeight="48dp"
-            android:text="@string/consent_exit"
-            android:textColor="@color/sakura_deep" />
+            android:layout_marginTop="10dp"
+            android:hint="@string/consent_hint"
+            app:boxStrokeColor="@color/sky_deep">
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnConsentConfirm"
-            android:layout_width="0dp"
-            android:layout_weight="1"
-            android:paddingHorizontal="4dp"
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/etConsentInput"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:enabled="false"
+                android:imeOptions="actionDone"
+                android:inputType="text"
+                android:maxLines="1"
+                android:textSize="14sp" />
+        </com.google.android.material.textfield.TextInputLayout>
+
+        <TextView
+            android:id="@+id/tvConsentHint"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:minHeight="48dp"
-            android:layout_marginStart="8dp"
-            android:enabled="false"
-            android:text="@string/consent_initial"
-            android:textColor="@color/selector_btn_primary_text"
-            app:backgroundTint="@color/selector_btn_primary_bg" />
+            android:layout_marginTop="4dp"
+            android:text="@string/consent_age"
+            android:textColor="@color/text_muted"
+            android:textSize="11sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:gravity="end"
+            android:orientation="horizontal">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnConsentExit"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:minHeight="48dp"
+                android:paddingHorizontal="4dp"
+                android:text="@string/consent_exit"
+                android:textColor="@color/sakura_deep" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnConsentConfirm"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:layout_weight="1"
+                android:enabled="false"
+                android:minHeight="48dp"
+                android:paddingHorizontal="4dp"
+                android:text="@string/consent_initial"
+                android:textColor="@color/selector_btn_primary_text"
+                app:backgroundTint="@color/selector_btn_primary_bg" />
+        </LinearLayout>
     </LinearLayout>
-</LinearLayout>
+</androidx.core.widget.NestedScrollView>

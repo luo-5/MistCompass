@@ -64,7 +64,7 @@ internal class RecorderControls(
             val points = TrackRecorderBuffer.forReplay(TrackRecorderService.buffer.snapshot())
             if (points.size >= 2) {
                 acceptRoute(points)
-                Snackbar.make(binding.root, activity.getString(R.string.record_loaded, points.size), Snackbar.LENGTH_LONG).show()
+                activity.makeSnackbar(activity.getString(R.string.record_loaded, points.size), Snackbar.LENGTH_LONG).show()
             }
         }
         render()
@@ -76,7 +76,7 @@ internal class RecorderControls(
     private fun hasLocation() =
         granted(Manifest.permission.ACCESS_FINE_LOCATION) || granted(Manifest.permission.ACCESS_COARSE_LOCATION)
 
-    private fun message(id: Int) = Snackbar.make(binding.root, id, Snackbar.LENGTH_LONG).show()
+    private fun message(id: Int) = activity.makeSnackbar(id, Snackbar.LENGTH_LONG).show()
 
     private fun startIfReady() {
         when {

@@ -81,13 +81,15 @@ class MainActivity : AppCompatActivity() {
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (!granted && !isFinishing && !isDestroyed) {
-            Snackbar.make(
-                binding.root,
-                getString(R.string.notification_denied),
-                Snackbar.LENGTH_LONG
-            ).show()
+            makeSnackbar(getString(R.string.notification_denied), Snackbar.LENGTH_LONG).show()
         }
     }
+
+    internal fun makeSnackbar(text: CharSequence, duration: Int): Snackbar =
+        Snackbar.make(binding.root, text, duration).setAnchorView(binding.bottomNavigationView)
+
+    internal fun makeSnackbar(@androidx.annotation.StringRes resId: Int, duration: Int): Snackbar =
+        Snackbar.make(binding.root, resId, duration).setAnchorView(binding.bottomNavigationView)
 
     private val standaloneStateReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -625,7 +627,7 @@ class MainActivity : AppCompatActivity() {
             FloatingJoystickService.start(this)
         }.isSuccess
         setJoystickSwitchChecked(ok)
-        if (!ok) Snackbar.make(binding.root, R.string.joystick_failed, Snackbar.LENGTH_LONG).show()
+        if (!ok) makeSnackbar(R.string.joystick_failed, Snackbar.LENGTH_LONG).show()
     }
 
     private fun setupJoystick() {
@@ -635,7 +637,7 @@ class MainActivity : AppCompatActivity() {
                 !isChecked -> FloatingJoystickService.stop(this)
                 !joystickReady() -> {
                     setJoystickSwitchChecked(false)
-                    Snackbar.make(binding.root, R.string.joystick_help, Snackbar.LENGTH_LONG).show()
+                    makeSnackbar(R.string.joystick_help, Snackbar.LENGTH_LONG).show()
                 }
                 Settings.canDrawOverlays(this) -> startJoystick()
                 else -> runCatching {
@@ -643,7 +645,7 @@ class MainActivity : AppCompatActivity() {
                         android.net.Uri.parse("package:$packageName")))
                 }.onFailure {
                     setJoystickSwitchChecked(false)
-                    Snackbar.make(binding.root, R.string.joystick_failed, Snackbar.LENGTH_LONG).show()
+                    makeSnackbar(R.string.joystick_failed, Snackbar.LENGTH_LONG).show()
                 }
             }
         }
@@ -702,7 +704,7 @@ class MainActivity : AppCompatActivity() {
         isProgrammaticUpdate = false
         updateModeBadge()
         refreshStatusBadge()
-        Snackbar.make(binding.root, R.string.auto_restored, Snackbar.LENGTH_SHORT).show()
+        makeSnackbar(R.string.auto_restored, Snackbar.LENGTH_SHORT).show()
     }
 
     private val profiles by lazy { ProfileStore.open(applicationContext) }
@@ -717,7 +719,7 @@ class MainActivity : AppCompatActivity() {
                         this, android.R.layout.simple_spinner_dropdown_item, names
                     )
                 }.onFailure {
-                    Snackbar.make(binding.root, R.string.profiles_failure, Snackbar.LENGTH_LONG).show()
+                    makeSnackbar(R.string.profiles_failure, Snackbar.LENGTH_LONG).show()
                 }
             }
         }
@@ -726,7 +728,7 @@ class MainActivity : AppCompatActivity() {
     private val profileExport = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) editProfiles {
             Documents.write(applicationContext, uri, BackupCodec.encode(list()))
-            deliveries.post { Snackbar.make(binding.root, R.string.profiles_ok, Snackbar.LENGTH_SHORT).show() }
+            deliveries.post { makeSnackbar(R.string.profiles_ok, Snackbar.LENGTH_SHORT).show() }
         }
     }
 
@@ -734,7 +736,7 @@ class MainActivity : AppCompatActivity() {
         if (uri != null) editProfiles {
             val result = restore(Documents.read(applicationContext, uri, BackupCodec.MAX_BYTES))
             deliveries.post {
-                Snackbar.make(binding.root, getString(R.string.profiles_summary, result.items.size, result.filtered),
+                makeSnackbar(getString(R.string.profiles_summary, result.items.size, result.filtered),
                     Snackbar.LENGTH_LONG).show()
             }
         }
@@ -774,7 +776,7 @@ class MainActivity : AppCompatActivity() {
                     if (saved != null && AppConfigStore.privateVersion(this@MainActivity) == saved.configVersion) {
                         if (edits == revision) loadSavedConfig()
                         applyWorkModeRuntime(saved, true)
-                    } else Snackbar.make(root, R.string.msg_save_fail, Snackbar.LENGTH_LONG).show()
+                    } else makeSnackbar(R.string.msg_save_fail, Snackbar.LENGTH_LONG).show()
                 }
             }
         }
@@ -845,7 +847,7 @@ class MainActivity : AppCompatActivity() {
                 val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 val text = String.format(Locale.US, "%.6f, %.6f", lat, lng)
                 cm.setPrimaryClip(ClipData.newPlainText("coords", text))
-                Snackbar.make(binding.root, getString(R.string.coordinates_copied), Snackbar.LENGTH_SHORT).show()
+                makeSnackbar(getString(R.string.coordinates_copied), Snackbar.LENGTH_SHORT).show()
             }
         }
 
@@ -857,14 +859,14 @@ class MainActivity : AppCompatActivity() {
                     companion.setState(StatusCompanion.State.SUCCESS, getString(R.string.favorite_added), autoRevertMs = 2500L)
                 }
             } else {
-                Snackbar.make(binding.root, R.string.msg_invalid_coords, Snackbar.LENGTH_SHORT).show()
+                makeSnackbar(R.string.msg_invalid_coords, Snackbar.LENGTH_SHORT).show()
             }
         }
 
         binding.btnManageFavorites.setOnClickListener {
             val (lat, lng) = getCurrentInputs()
             if (!CoordinateConverter.isValidCoordinate(lat, lng)) {
-                Snackbar.make(binding.root, R.string.msg_invalid_coords, Snackbar.LENGTH_SHORT).show()
+                makeSnackbar(R.string.msg_invalid_coords, Snackbar.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
             FavoritesDialog.show(
@@ -897,7 +899,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun acceptRoute(points: List<LatLng>) {
         if (points.size !in 2..2000) {
-            Snackbar.make(binding.root, R.string.route_error, Snackbar.LENGTH_LONG).show()
+            makeSnackbar(R.string.route_error, Snackbar.LENGTH_LONG).show()
             return
         }
         isProgrammaticUpdate = true
@@ -956,7 +958,7 @@ class MainActivity : AppCompatActivity() {
                     Documents.write(this, uri, if (kml) GpxKmlCodec.exportKml(points) else GpxKmlCodec.export(points))
                 }.isSuccess
                 deliveries.post {
-                    if (!isDestroyed) Snackbar.make(binding.root,
+                    if (!isDestroyed) makeSnackbar(
                         if (ok) R.string.document_saved else R.string.document_error, Snackbar.LENGTH_SHORT).show()
                 }
             }
@@ -988,7 +990,7 @@ class MainActivity : AppCompatActivity() {
                 if (next.workMode == WorkMode.STANDALONE && StandaloneLocationService.isRunning) {
                     startStandaloneServiceSafely(false, "")
                 }
-            } else Snackbar.make(binding.root, R.string.msg_save_fail, Snackbar.LENGTH_SHORT).show()
+            } else makeSnackbar(R.string.msg_save_fail, Snackbar.LENGTH_SHORT).show()
         } else {
             syncPlayback(next)
             markUnsaved()
@@ -1054,7 +1056,7 @@ class MainActivity : AppCompatActivity() {
         binding.btnRouteStartUseCurrent.setOnClickListener {
             val (lat, lng) = getCurrentInputs()
             if (!CoordinateConverter.isValidCoordinate(lat, lng)) {
-                Snackbar.make(binding.root, R.string.msg_invalid_coords, Snackbar.LENGTH_SHORT).show()
+                makeSnackbar(R.string.msg_invalid_coords, Snackbar.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
             binding.etRouteStartLat.setText(String.format(Locale.US, "%.6f", lat))
@@ -1106,7 +1108,7 @@ class MainActivity : AppCompatActivity() {
             if (!CoordinateConverter.isValidCoordinate(sLatNum, sLngNum) ||
                 !CoordinateConverter.isValidCoordinate(eLatNum, eLngNum)
             ) {
-                Snackbar.make(binding.root, R.string.msg_invalid_route_coords, Snackbar.LENGTH_SHORT).show()
+                makeSnackbar(R.string.msg_invalid_route_coords, Snackbar.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
 
@@ -1127,13 +1129,13 @@ class MainActivity : AppCompatActivity() {
 
             markUnsaved()
             updateRoutePreview()
-            Snackbar.make(binding.root, getString(R.string.route_swapped), Snackbar.LENGTH_SHORT).show()
+            makeSnackbar(getString(R.string.route_swapped), Snackbar.LENGTH_SHORT).show()
         }
 
         binding.btnRouteEndUseCurrent.setOnClickListener {
             val (lat, lng) = getCurrentInputs()
             if (!CoordinateConverter.isValidCoordinate(lat, lng)) {
-                Snackbar.make(binding.root, R.string.msg_invalid_coords, Snackbar.LENGTH_SHORT).show()
+                makeSnackbar(R.string.msg_invalid_coords, Snackbar.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
             binding.etRouteEndLat.setText(String.format(Locale.US, "%.6f", lat))
@@ -1245,8 +1247,7 @@ class MainActivity : AppCompatActivity() {
                     renderSelectedAppChips()
                     updateScopeBadge()
                     if (blocked.isNotEmpty()) {
-                        Snackbar.make(
-                            binding.root,
+                        makeSnackbar(
                             getString(R.string.restricted_count, blocked.size),
                             Snackbar.LENGTH_SHORT
                         ).show()
@@ -1617,13 +1618,13 @@ class MainActivity : AppCompatActivity() {
         val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         val clip = cm.primaryClip
         if (clip == null || clip.itemCount == 0) {
-            Snackbar.make(binding.root, R.string.msg_clipboard_empty, Snackbar.LENGTH_SHORT).show()
+            makeSnackbar(R.string.msg_clipboard_empty, Snackbar.LENGTH_SHORT).show()
             return
         }
         val text = clip.getItemAt(0).coerceToText(this)?.toString().orEmpty()
         val parsed = CoordinateTextParser.parse(text)
         if (parsed == null) {
-            Snackbar.make(binding.root, R.string.msg_clipboard_empty, Snackbar.LENGTH_SHORT).show()
+            makeSnackbar(R.string.msg_clipboard_empty, Snackbar.LENGTH_SHORT).show()
             return
         }
         fun applyPoint() {
@@ -1633,10 +1634,10 @@ class MainActivity : AppCompatActivity() {
             binding.etLongitude.setText(String.format(Locale.US, "%.6f", point.lng))
             markUnsaved()
             updateWgsPreview()
-            Snackbar.make(binding.root, R.string.msg_clipboard_parsed, Snackbar.LENGTH_SHORT).show()
+            makeSnackbar(R.string.msg_clipboard_parsed, Snackbar.LENGTH_SHORT).show()
         }
         if (parsed.reversed) {
-            Snackbar.make(binding.root, R.string.reverse_hint, Snackbar.LENGTH_LONG)
+            makeSnackbar(R.string.reverse_hint, Snackbar.LENGTH_LONG)
                 .setAction(R.string.reverse_apply) { applyPoint() }.show()
         } else {
             applyPoint()
@@ -1727,7 +1728,7 @@ class MainActivity : AppCompatActivity() {
     private fun saveConfiguration(showFeedback: Boolean, profileName: String? = null): Boolean {
         val (lat, lng) = getCurrentInputs()
         if (!CoordinateConverter.isValidCoordinate(lat, lng)) {
-            Snackbar.make(binding.root, R.string.msg_invalid_coords, Snackbar.LENGTH_LONG).show()
+            makeSnackbar(R.string.msg_invalid_coords, Snackbar.LENGTH_LONG).show()
             return false
         }
 
@@ -1746,8 +1747,7 @@ class MainActivity : AppCompatActivity() {
             updateScopeBadge()
         }
         if (blockedPkgs.isNotEmpty()) {
-            Snackbar.make(
-                binding.root,
+            makeSnackbar(
                 getString(R.string.restricted_count, blockedPkgs.size),
                 Snackbar.LENGTH_LONG
             ).show()
@@ -1756,7 +1756,7 @@ class MainActivity : AppCompatActivity() {
             allowedPkgs
         } else {
             if (allowedPkgs.isEmpty() && policyEditor.encoded.isEmpty()) {
-                Snackbar.make(binding.root, R.string.msg_invalid_packages, Snackbar.LENGTH_LONG).show()
+                makeSnackbar(R.string.msg_invalid_packages, Snackbar.LENGTH_LONG).show()
                 return false
             }
             allowedPkgs
@@ -1771,7 +1771,7 @@ class MainActivity : AppCompatActivity() {
         val validStart = CoordinateConverter.isValidCoordinate(rawSLat, rawSLng)
         val validEnd = CoordinateConverter.isValidCoordinate(rawELat, rawELng)
         if (needsRoute && (!validStart || !validEnd)) {
-            Snackbar.make(binding.root, R.string.msg_invalid_route_coords, Snackbar.LENGTH_LONG).show()
+            makeSnackbar(R.string.msg_invalid_route_coords, Snackbar.LENGTH_LONG).show()
             return false
         }
         val sLat = if (validStart) rawSLat else lastSavedConfig.routeStartInputLat
@@ -1782,7 +1782,7 @@ class MainActivity : AppCompatActivity() {
         val altitude = binding.etAltitude.text.toString().toDoubleOrNull()
         val interval = binding.etPushInterval.text.toString().toLongOrNull()
         if (altitude == null || altitude !in -500.0..10000.0 || interval == null || interval !in 500L..5000L) {
-            Snackbar.make(binding.root, R.string.invalid_parameters, Snackbar.LENGTH_LONG).show()
+            makeSnackbar(R.string.invalid_parameters, Snackbar.LENGTH_LONG).show()
             return false
         }
         val accMinRaw = binding.etAccuracyMin.text?.toString()?.toFloatOrNull()
@@ -1792,7 +1792,7 @@ class MainActivity : AppCompatActivity() {
             (accMaxRaw != null && !accMaxRaw.isFinite()) ||
             (jitterRaw != null && !jitterRaw.isFinite())
         ) {
-            Snackbar.make(binding.root, R.string.msg_invalid_coords, Snackbar.LENGTH_LONG).show()
+            makeSnackbar(R.string.msg_invalid_coords, Snackbar.LENGTH_LONG).show()
             return false
         }
         val accMin = (accMinRaw ?: 5.0f).coerceIn(1.0f, 500.0f)
@@ -1873,7 +1873,7 @@ class MainActivity : AppCompatActivity() {
             return true
         }
         if (draft.enabled && io.github.luo5.mistcompass.config.RecordingGuard.active) {
-            Snackbar.make(binding.root, R.string.record_active, Snackbar.LENGTH_LONG).show()
+            makeSnackbar(R.string.record_active, Snackbar.LENGTH_LONG).show()
             return false
         }
         if (draft.enabled && !ConsentDialog.isAccepted(this)) return false
@@ -1893,7 +1893,7 @@ class MainActivity : AppCompatActivity() {
                 if (saved != null && AppConfigStore.privateVersion(this) == saved.configVersion) {
                     completeSave(saved, showFeedback, edits == revision)
                 } else {
-                    Snackbar.make(binding.root, if (workMode == WorkMode.LSPOSED &&
+                    makeSnackbar(if (workMode == WorkMode.LSPOSED &&
                         !AppConfigStore.isWorldReadableAvailable(this)) R.string.module_missing else R.string.msg_save_fail,
                         Snackbar.LENGTH_LONG).show()
                 }
@@ -1937,14 +1937,14 @@ class MainActivity : AppCompatActivity() {
             uiHandler.postDelayed({ if (!isFinishing && !isDestroyed) refreshStatusBadge() }, 300L)
             if (showFeedback) {
                 companion.setState(StatusCompanion.State.SUCCESS, getString(R.string.standalone_started), autoRevertMs = 2800L)
-                Snackbar.make(binding.root, successMsg, Snackbar.LENGTH_LONG).show()
+                makeSnackbar(successMsg, Snackbar.LENGTH_LONG).show()
             }
             true
         } catch (t: Throwable) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && t is ForegroundServiceStartNotAllowedException) {
                 pendingStandaloneStart = true
             } else {
-                Snackbar.make(binding.root, getString(R.string.standalone_failed), Snackbar.LENGTH_LONG).show()
+                makeSnackbar(getString(R.string.standalone_failed), Snackbar.LENGTH_LONG).show()
             }
             false
         }
@@ -1957,7 +1957,7 @@ class MainActivity : AppCompatActivity() {
             refreshStatusBadge()
             if (showFeedback) {
                 companion.setState(StatusCompanion.State.SUCCESS, getString(R.string.changes_applied), autoRevertMs = 2800L)
-                Snackbar.make(binding.root, R.string.msg_save_success, Snackbar.LENGTH_LONG).show()
+                makeSnackbar(R.string.msg_save_success, Snackbar.LENGTH_LONG).show()
             }
             return
         }
@@ -1989,16 +1989,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showMockPermissionGuideSnackbar() {
-        Snackbar.make(
-            binding.root,
-            getString(R.string.mock_guide),
-            Snackbar.LENGTH_LONG
-        ).setAction(getString(R.string.open_settings)) {
-            try {
-                startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
-            } catch (_: Throwable) {
-            }
-        }.show()
+        makeSnackbar(getString(R.string.mock_guide), Snackbar.LENGTH_LONG)
+            .setAction(getString(R.string.open_settings)) {
+                try {
+                    startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
+                } catch (_: Throwable) {
+                }
+            }.show()
     }
 
     override fun onResume() {
@@ -2027,13 +2024,10 @@ class MainActivity : AppCompatActivity() {
                 pendingStandaloneStart = false
             }
         } else if (saved.workMode == WorkMode.STANDALONE && saved.enabled && !StandaloneLocationService.isRunning) {
-            Snackbar.make(
-                binding.root,
-                getString(R.string.service_idle),
-                Snackbar.LENGTH_LONG
-            ).setAction(getString(R.string.start_now)) {
-                applyWorkModeRuntime(saved, showFeedback = true)
-            }.show()
+            makeSnackbar(getString(R.string.service_idle), Snackbar.LENGTH_LONG)
+                .setAction(getString(R.string.start_now)) {
+                    applyWorkModeRuntime(saved, showFeedback = true)
+                }.show()
         }
         refreshStatusBadge()
         resumed = true
