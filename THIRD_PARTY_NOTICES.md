@@ -22,7 +22,8 @@
 
 ## 2. 公开数学算法说明
 
-- **GCJ-02 与 WGS-84 坐标转换**：`CoordinateConverter.kt` 及 `assets/map_picker.html` 中的正向加偏（Krasovsky 1940 椭球近似参数）及不动点迭代反算，基于公开学术与技术社区流传的数学近似模型（业界同类开源实现包括 MIT 许可的 `eviltransform`、`coordtransform` 等）。该转换仅用于教学研究与近似坐标参考，不保证测绘级精度。
+- **GCJ-02 / BD-09 与 WGS-84 坐标转换**：`CoordinateConverter.kt`、`GeoToolbox.kt` 及 `assets/map_picker.html` 中的正向加偏（Krasovsky 1940 椭球近似参数、百度极坐标近似变换）及不动点迭代反算，基于公开学术与技术社区流传的数学近似模型（业界同类开源实现包括 MIT 许可的 `eviltransform`、`coordtransform` 等）。该转换仅用于教学研究与近似坐标参考，不保证测绘级精度。
+- **Geohash 编解码**：`GeoToolbox.kt` 中的 Geohash 编解码遵循 Gustavo Niemeyer 2008 年公开的公有领域（Public Domain）位交错编码规范，为本项目纯 Kotlin 原创实现。
 
 ---
 
