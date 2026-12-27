@@ -74,7 +74,8 @@ object WifiHooker {
                     if (param.throwable != null) return
                     val config = ConfigManager.HookConfigStore.getConfig()
                     if (!config.enabled || !config.blockWifiScan) return
-                    if (!PackageUidResolver.isCallingUidTarget(config)) return
+                    val callingPackage = param.args?.firstOrNull() as? String
+                    if (!PackageUidResolver.isCallingUidTarget(config, callingPackage)) return
 
                     param.result = createEmptyReturnForMethod(param.method as? Method) ?: return
                     SafeReflection.logHitThrottled("Wifi.getScanResults") {

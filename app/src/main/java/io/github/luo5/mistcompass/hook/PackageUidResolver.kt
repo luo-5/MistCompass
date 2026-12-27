@@ -66,8 +66,10 @@ object PackageUidResolver {
     }
 
     // Binder-only APIs (Wi-Fi and cell information) must resolve the complete UID too.
-    fun isCallingUidTarget(config: MockConfig): Boolean =
-        effectiveConfig(Binder.getCallingUid(), null, config) != null
+    fun isCallingUidTarget(config: MockConfig, callingPackage: String? = null): Boolean {
+        val cleanPkg = callingPackage?.trim()?.takeIf { it.isNotEmpty() }
+        return effectiveConfig(Binder.getCallingUid(), cleanPkg, config) != null
+    }
 
     fun effectiveConfig(uid: Int?, pkg: String?, config: MockConfig): MockConfig? {
         if (!config.enabled || config.workMode != ConfigManager.WorkMode.LSPOSED) return null
@@ -93,27 +95,34 @@ object PackageUidResolver {
     ): Boolean = evaluateEffective(uid, fallbackPackageName, resolvedPackages, config) != null
 
     private fun resolvePackagesInternal(uid: Int): Set<String> {
-        // 1. 优先通过已捕获的系统 Context -> PackageManager 查询
-        val pm = resolvePackageManager()
-        if (pm != null) {
-            try {
-                val arr = pm.getPackagesForUid(uid)
-                if (!arr.isNullOrEmpty()) {
-                    return verifiedPackages(arr)
+        // Clear calling identity so Android 11+ package visibility filtering or cross-user checks
+        // never return a truncated package list for a shared UID inside system_server.
+        val token = Binder.clearCallingIdentity()
+        try {
+            // 1. 优先通过已捕获的系统 Context -> PackageManager 查询
+            val pm = resolvePackageManager()
+            if (pm != null) {
+                try {
+                    val arr = pm.getPackagesForUid(uid)
+                    if (!arr.isNullOrEmpty()) {
+                        return verifiedPackages(arr)
+                    }
+                } catch (_: Throwable) {
                 }
-            } catch (_: Throwable) {
             }
-        }
 
-        // 2. 兜底通过 ServiceManager("package") -> IPackageManager.getPackagesForUid 查询
-        val ipm = resolveIPackageManager()
-        if (ipm != null) {
-            val raw = SafeReflection.callMethodOrNull(ipm, "getPackagesForUid", uid)
-            if (raw is Array<*>) {
-                return verifiedPackages(raw)
+            // 2. 兜底通过 ServiceManager("package") -> IPackageManager.getPackagesForUid 查询
+            val ipm = resolveIPackageManager()
+            if (ipm != null) {
+                val raw = SafeReflection.callMethodOrNull(ipm, "getPackagesForUid", uid)
+                if (raw is Array<*>) {
+                    return verifiedPackages(raw)
+                }
             }
+            return emptySet()
+        } finally {
+            Binder.restoreCallingIdentity(token)
         }
-        return emptySet()
     }
 
     private fun resolvePackageManager(): PackageManager? {

@@ -24,7 +24,7 @@ class SystemLocationHook : IXposedHookLoadPackage {
                     WifiHooker.hook(lpparam.classLoader)
                 }
 
-                lpparam.packageName == "com.android.phone" -> {
+                lpparam.packageName == "com.android.phone" && lpparam.processName == "com.android.phone" -> {
                     SafeReflection.logInfo("Initializing com.android.phone cell info hooks...")
                     CellHooker.hook(lpparam.classLoader)
                 }

@@ -31,7 +31,8 @@ object CellHooker {
                         if (param.throwable != null) return
                         val config = ConfigManager.HookConfigStore.getConfig()
                         if (!config.enabled || !config.blockCellInfo) return
-                        if (!PackageUidResolver.isCallingUidTarget(config)) return
+                        val callingPackage = param.args?.firstOrNull() as? String
+                        if (!PackageUidResolver.isCallingUidTarget(config, callingPackage)) return
 
                         val empty = Collections.emptyList<Any>()
                         if ((param.method as? Method)?.returnType?.isInstance(empty) != true) return
@@ -51,7 +52,8 @@ object CellHooker {
                         if (param.throwable != null) return
                         val config = ConfigManager.HookConfigStore.getConfig()
                         if (!config.enabled || !config.blockCellInfo) return
-                        if (!PackageUidResolver.isCallingUidTarget(config)) return
+                        val callingPackage = param.args?.firstOrNull() as? String
+                        if (!PackageUidResolver.isCallingUidTarget(config, callingPackage)) return
 
                         if ((param.method as? Method)?.returnType?.isPrimitive != false) return
                         param.result = null
@@ -69,7 +71,8 @@ object CellHooker {
                     override fun onBefore(param: MethodHookParam) {
                         val config = ConfigManager.HookConfigStore.getConfig()
                         if (!config.enabled || !config.blockCellInfo) return
-                        if (!PackageUidResolver.isCallingUidTarget(config)) return
+                        val callingPackage = param.args?.firstOrNull { it is String } as? String
+                        if (!PackageUidResolver.isCallingUidTarget(config, callingPackage)) return
 
                         // Only complete a recognized callback. Other signatures stay with the system.
                         if ((param.method as? Method)?.returnType != Void.TYPE) return

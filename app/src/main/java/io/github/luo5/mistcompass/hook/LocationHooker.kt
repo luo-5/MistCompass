@@ -41,7 +41,10 @@ object LocationHooker {
         val uid: Int?,
         val pkgName: String?,
         val provider: String,
-        val isSingleShot: Boolean
+        val isSingleShot: Boolean,
+        val minIntervalMs: Long = 0L,
+        val maxUpdates: Int = Int.MAX_VALUE,
+        var deliveredCount: Int = 0
     )
 
     private val pusher = RegistrationPusher<ActiveRegEntry>(deliver = ::pushToRegistration)
@@ -141,7 +144,8 @@ object LocationHooker {
                     if (param.throwable != null) return
                     val base = ConfigManager.HookConfigStore.getConfig()
                     if (base.workMode != ConfigManager.WorkMode.LSPOSED || !base.enabled) return
-                    val config = PackageUidResolver.effectiveConfig(Binder.getCallingUid(), null, base) ?: return
+                    val argPkg = extractIdentityFromArgs(param.args)?.second
+                    val config = PackageUidResolver.effectiveConfig(Binder.getCallingUid(), argPkg, base) ?: return
                     if (!config.isCoordinateReady()) return
 
                     val original = param.result as? Location ?: return
@@ -257,9 +261,10 @@ object LocationHooker {
     ): Location? {
         val safeProvider = provider.ifBlank { LocationManager.GPS_PROVIDER }
         if (config.fuzzyMode.isNotEmpty()) {
-            // Privacy offsets require a physical source. Do not inherit extras, altitude,
-            // velocity or bearing that could identify the original fix or trajectory.
+            // Privacy offsets require a physical source and a valid non-zero session salt.
+            // Do not inherit extras, altitude, velocity or bearing that could identify the original fix.
             val source = template ?: return null
+            if (config.fuzzySalt <= 0L) return null
             @Suppress("DEPRECATION")
             val synthetic = if (Build.VERSION.SDK_INT >= 31) source.isMock else source.isFromMockProvider
             if (synthetic) return null
@@ -315,9 +320,30 @@ object LocationHooker {
     fun buildMockLocationResult(originalResult: Any, config: MockConfig): Any? {
         val list = SafeReflection.callMethodOrNull(originalResult, "asList") as? List<*>
         val mockList: List<Location> = if (!list.isNullOrEmpty()) {
-            list.map { item ->
-                val tpl = item as? Location ?: return null
-                buildMockLocation(tpl.provider ?: LocationManager.GPS_PROVIDER, config, tpl) ?: return null
+            if (config.fuzzyMode.isNotEmpty()) {
+                // In fuzzy mode, never fail the entire batch (which would leak physical fixes) when a batch mixes mock + real entries.
+                val mapped = ArrayList<Location>(list.size)
+                var transformedPhysical = false
+                for (item in list) {
+                    val tpl = item as? Location ?: continue
+                    @Suppress("DEPRECATION")
+                    val synthetic = if (Build.VERSION.SDK_INT >= 31) tpl.isMock else tpl.isFromMockProvider
+                    if (synthetic) {
+                        mapped.add(Location(tpl))
+                    } else {
+                        val fuzzed = buildMockLocation(tpl.provider ?: LocationManager.GPS_PROVIDER, config, tpl)
+                            ?: return null
+                        mapped.add(fuzzed)
+                        transformedPhysical = true
+                    }
+                }
+                if (!transformedPhysical) return null
+                mapped
+            } else {
+                list.map { item ->
+                    val tpl = item as? Location ?: return null
+                    buildMockLocation(tpl.provider ?: LocationManager.GPS_PROVIDER, config, tpl) ?: return null
+                }
             }
         } else {
             val last = SafeReflection.callMethodOrNull(originalResult, "getLastLocation") as? Location ?: return null
@@ -369,7 +395,22 @@ object LocationHooker {
             ?: (SafeReflection.getFieldValueOrNull(owner, "mName") as? String)
             ?: return null
         if (provider == LocationManager.PASSIVE_PROVIDER) return null
-        return ActiveRegEntry(uid, pkgName, provider, singleShot)
+        val request = SafeReflection.callMethodOrNull(reg, "getRequest")
+            ?: SafeReflection.getFirstFieldValueOrNull(reg, "mRequest", "mLocationRequest")
+        val requestIntervalMs = ((SafeReflection.callMethodOrNull(request, "getIntervalMillis") as? Number)?.toLong()
+            ?: (SafeReflection.callMethodOrNull(request, "getInterval") as? Number)?.toLong()
+            ?: 0L)
+        if (!singleShot && requestIntervalMs == Long.MAX_VALUE) return null
+        val maxUpdates = ((SafeReflection.callMethodOrNull(request, "getMaxUpdates") as? Number)?.toInt()
+            ?: Int.MAX_VALUE).takeIf { it > 0 } ?: Int.MAX_VALUE
+        return ActiveRegEntry(
+            uid = uid,
+            pkgName = pkgName,
+            provider = provider,
+            isSingleShot = singleShot,
+            minIntervalMs = requestIntervalMs.coerceAtLeast(0L),
+            maxUpdates = maxUpdates
+        )
     }
 
     /** A null delay retires this registration. A disabled module retires all pending work. */
@@ -403,7 +444,16 @@ object LocationHooker {
             return null
         }
         SafeReflection.logHitThrottled("LPM.activePush") { "Location push delivered" }
-        return if (entry.isSingleShot) null else config.pushIntervalMs
+        entry.deliveredCount++
+        if (entry.isSingleShot) {
+            // Retire single-shot registration so GNSS hardware request & 30s timeout alarm do not linger.
+            SafeReflection.callMethodOrNull(reg, "remove")
+            return null
+        }
+        if (entry.maxUpdates in 1 until Int.MAX_VALUE && entry.deliveredCount >= entry.maxUpdates) {
+            return null
+        }
+        return maxOf(config.pushIntervalMs, entry.minIntervalMs)
     }
 
     private fun applyMockFlags(location: Location, preserveMockFlag: Boolean) {

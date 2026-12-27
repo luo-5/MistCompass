@@ -93,6 +93,35 @@ object ConfigManager {
     private fun cleanMode(mode: String, work: WorkMode) =
         if (work == WorkMode.LSPOSED && mode in setOf("CIRCLE_ANCHOR", "GRID_QUANTIZE")) mode else ""
 
+    private data class RouteEngineKey(
+        val routePath: String,
+        val startLat: Double,
+        val startLng: Double,
+        val endLat: Double,
+        val endLng: Double
+    )
+
+    @Volatile
+    private var cachedRouteEngine: Pair<RouteEngineKey, PolylineRouteEngine>? = null
+
+    private fun resolveRouteEngine(
+        routePath: String,
+        startLat: Double,
+        startLng: Double,
+        endLat: Double,
+        endLng: Double
+    ): PolylineRouteEngine {
+        val key = RouteEngineKey(routePath, startLat, startLng, endLat, endLng)
+        cachedRouteEngine?.let { (cachedKey, engine) ->
+            if (cachedKey == key) return engine
+        }
+        val created = PolylineRouteEngine(PolylineRouteEngine.decode(routePath).ifEmpty {
+            listOf(LatLng(startLat, startLng), LatLng(endLat, endLng))
+        })
+        cachedRouteEngine = key to created
+        return created
+    }
+
     data class MockConfig(
         val workMode: WorkMode = WorkMode.STANDALONE,
         val enabled: Boolean = false,
@@ -147,9 +176,7 @@ object ConfigManager {
             policies.values.any { it.kind == AppPolicyResolver.Kind.ROUTE })
 
         val routeEngine by lazy {
-            PolylineRouteEngine(PolylineRouteEngine.decode(routePath).ifEmpty {
-                listOf(LatLng(routeStartWgsLat, routeStartWgsLng), LatLng(routeEndWgsLat, routeEndWgsLng))
-            })
+            resolveRouteEngine(routePath, routeStartWgsLat, routeStartWgsLng, routeEndWgsLat, routeEndWgsLng)
         }
 
         fun isCoordinateReady(): Boolean {
@@ -226,7 +253,7 @@ object ConfigManager {
         val (allowedPackages, _) = RestrictedPackages.filterAllowed(
             config.targetPackages
                 .map { it.trim() }
-                .filter { it.length <= 255 && PACKAGE_NAME_REGEX.matches(it) }
+                .filter { it.length <= 255 && it != MODULE_PACKAGE_NAME && PACKAGE_NAME_REGEX.matches(it) }
                 .take(MAX_TARGET_PACKAGES)
                 .toSet()
         )
@@ -467,7 +494,13 @@ object ConfigManager {
         private var lastInitAttemptMs: Long = 0L
 
         @Volatile
+        private var unreadableSinceMs: Long = 0L
+
+        @Volatile
         private var loggedMissingPrefs: Boolean = false
+
+        private const val UNREADABLE_GRACE_MS = 3_000L
+        private const val TRANSIENT_RETRY_MS = 250L
 
         fun readableVersion(): Long? {
             val prefs = XSharedPreferences(MODULE_PACKAGE_NAME, PREFS_NAME)
@@ -487,10 +520,22 @@ object ConfigManager {
                         try {
                             if (xPrefs !== prefs) return effectiveConfig()
                             if (!prefs.file.canRead()) {
-                                invalidate(nowLocked)
-                            } else if (prefs.hasFileChanged()) {
-                                prefs.reload()
-                                cache.publish(readFromSharedPreferences(prefs))
+                                // AOSP SharedPreferences.commit() briefly renames to .bak and creates 0660 before chmod.
+                                // Keep the last valid snapshot across transient write windows to avoid real-location leaks.
+                                if (unreadableSinceMs == 0L) {
+                                    unreadableSinceMs = nowLocked
+                                }
+                                if (nowLocked - unreadableSinceMs >= UNREADABLE_GRACE_MS) {
+                                    invalidate(nowLocked)
+                                } else {
+                                    lastCheckElapsedMs = nowLocked - RELOAD_INTERVAL_MS + TRANSIENT_RETRY_MS
+                                }
+                            } else {
+                                unreadableSinceMs = 0L
+                                if (prefs.hasFileChanged()) {
+                                    prefs.reload()
+                                    cache.publish(readFromSharedPreferences(prefs))
+                                }
                             }
                         } catch (t: Throwable) {
                             invalidate(nowLocked)
@@ -504,6 +549,7 @@ object ConfigManager {
 
         private fun invalidate(now: Long) {
             cache.clear()
+            unreadableSinceMs = 0L
             lastInitAttemptMs = now
             xPrefs = null
         }
@@ -688,7 +734,7 @@ object ConfigManager {
             blockWifiScan = safeGetBoolean(prefs, KEY_BLOCK_WIFI_SCAN, true),
             blockCellInfo = safeGetBoolean(prefs, KEY_BLOCK_CELL_INFO, true),
             stripMockFlags = safeGetBoolean(prefs, KEY_STRIP_MOCK_FLAGS, false),
-            stopMinutes = safeGetLong(prefs, KEY_STOP_MINUTES, 0L),
+            stopMinutes = safeGetLong(prefs, KEY_STOP_MINUTES, 0L).coerceIn(0L, AutoStop.MAX_MINUTES),
             stopAtWall = safeGetLong(prefs, KEY_STOP_AT_WALL, 0L).coerceAtLeast(0L),
             stopAtElapsed = safeGetLong(prefs, KEY_STOP_AT_ELAPSED, 0L).coerceAtLeast(0L),
             stopAfterRoute = safeGetBoolean(prefs, KEY_STOP_AFTER_ROUTE, false),
