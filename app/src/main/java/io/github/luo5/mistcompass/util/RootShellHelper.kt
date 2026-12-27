@@ -4,7 +4,6 @@ package io.github.luo5.mistcompass.util
 
 import android.app.AppOpsManager
 import android.content.Context
-import android.os.Build
 import android.os.Process
 import java.util.concurrent.TimeUnit
 
@@ -22,10 +21,11 @@ object RootShellHelper {
         var process: java.lang.Process? = null
         var drainThread: Thread? = null
         return try {
+            val userId = Process.myUid() / 100_000
             process = ProcessBuilder(
                 "su",
                 "-c",
-                "appops set $packageName android:mock_location allow"
+                "appops set --user $userId $packageName android:mock_location allow"
             )
                 .redirectErrorStream(true)
                 .start()
@@ -79,19 +79,9 @@ object RootShellHelper {
         return try {
             val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as? AppOpsManager
                 ?: return false
-            val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                appOps.unsafeCheckOpNoThrow(
-                    AppOpsManager.OPSTR_MOCK_LOCATION,
-                    Process.myUid(),
-                    context.packageName
-                )
-            } else {
-                appOps.checkOpNoThrow(
-                    AppOpsManager.OPSTR_MOCK_LOCATION,
-                    Process.myUid(),
-                    context.packageName
-                )
-            }
+            val mode = appOps.unsafeCheckOpNoThrow(
+                AppOpsManager.OPSTR_MOCK_LOCATION, Process.myUid(), context.packageName
+            )
             mode == AppOpsManager.MODE_ALLOWED
         } catch (_: Throwable) {
             false

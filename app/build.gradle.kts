@@ -19,8 +19,9 @@ android {
         applicationId = "io.github.luo5.mistcompass"
         minSdk = 29
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.0.2"
+        versionCode = 3
+        versionName = "0.0.3"
+        resourceConfigurations += listOf("zh", "en")
     }
 
     signingConfigs {
@@ -83,4 +84,29 @@ dependencies {
     implementation("androidx.recyclerview:recyclerview:1.3.2")
 
     testImplementation("junit:junit:4.13.2")
+    testImplementation("com.vaadin.external.google:android-json:0.0.20131108.vaadin1")
+}
+
+// Give zh-CN an explicit resource match even when English is the next system locale.
+// Keep the default Chinese strings as the single source for both configurations.
+abstract class GenerateChineseResources : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val strings: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun generate() {
+        strings.get().asFile.copyTo(outputDir.file("values-zh/strings.xml").get().asFile, overwrite = true)
+    }
+}
+
+androidComponents.onVariants { variant ->
+    val generate = tasks.register<GenerateChineseResources>("generate${variant.name.replaceFirstChar { it.uppercase() }}ChineseResources") {
+        strings.set(layout.projectDirectory.file("src/main/res/values/strings.xml"))
+        outputDir.set(layout.buildDirectory.dir("generated/chineseRes/${variant.name}"))
+    }
+    variant.sources.res?.addGeneratedSourceDirectory(generate, GenerateChineseResources::outputDir)
 }

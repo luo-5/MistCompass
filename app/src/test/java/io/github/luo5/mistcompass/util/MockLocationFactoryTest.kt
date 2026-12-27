@@ -9,6 +9,24 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MockLocationFactoryTest {
+    @Test fun joystickMotionExpiresAndCannotOverrideAnAppPoint() {
+        val raw = ConfigManager.MockConfig(enabled = true, workMode = ConfigManager.WorkMode.LSPOSED,
+            joystickSpeed = 3f, joystickBearing = 270f, joystickElapsed = 1000L,
+            appPolicies = "org.example.app|FIXED_POINT|1|2|1000")
+        fun sample(time: Long, c: ConfigManager.MockConfig = raw) =
+            MockLocationFactory.computeSample("gps", c, 0.0, nowElapsedMs = time)
+        org.junit.Assert.assertEquals(3f, sample(1001).speedMps, 0f)
+        org.junit.Assert.assertEquals(270f, sample(1001).bearingDegrees, 0f)
+        for (clock in listOf(999L, 3501L)) org.junit.Assert.assertEquals(0f, sample(clock).speedMps, 0f)
+        val fixed = io.github.luo5.mistcompass.config.AppPolicyResolver.effective(
+            raw, "org.example.app", 10001, setOf("org.example.app")
+        )!!
+        org.junit.Assert.assertEquals(0f, sample(1001, fixed).speedMps, 0f)
+        val invalid = ConfigManager.normalizeConfig(raw.copy(joystickSpeed = Float.NaN, joystickBearing = 360f))
+        org.junit.Assert.assertEquals(0f, invalid.joystickSpeed, 0f)
+        org.junit.Assert.assertEquals(0f, invalid.joystickBearing, 0f)
+    }
+
 
     @Test
     fun computeSample_usesConfigAltitudeAndPreservesMockFlagByDefault() {

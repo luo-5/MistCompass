@@ -32,16 +32,15 @@
             android:background="@drawable/bg_glass_pill"
             android:paddingHorizontal="6dp"
             android:paddingVertical="1dp"
-            android:text="GCJ02"
             android:textColor="@color/sky_deep"
-            android:textSize="10sp"
+            android:textSize="12sp"
             android:textStyle="bold" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnFavDelete"
             style="@style/Widget.Material3.Button.TextButton"
             android:layout_width="wrap_content"
-            android:layout_height="28dp"
+            android:layout_height="48dp"
             android:layout_marginStart="4dp"
             android:insetTop="0dp"
             android:insetBottom="0dp"
@@ -65,6 +64,42 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <EditText
+            android:id="@+id/favTags"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:hint="@string/fav_tags"
+            android:maxLength="512"
+            android:minHeight="48dp"
+            android:singleLine="true"
+            android:textSize="13sp"
+            android:importantForAutofill="no"
+            android:inputType="textNoSuggestions" />
+
+        <com.google.android.material.checkbox.MaterialCheckBox
+            android:id="@+id/favPin"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:text="@string/fav_pin" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/saveFavTags"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:paddingHorizontal="6dp"
+            android:text="@string/fav_save_tags" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
         android:layout_marginTop="10dp"
         android:orientation="horizontal">
 
@@ -72,7 +107,7 @@
             android:id="@+id/btnFavApply"
             style="@style/Widget.Material3.Button.TonalButton"
             android:layout_width="0dp"
-            android:layout_height="34dp"
+            android:layout_height="48dp"
             android:layout_marginEnd="4dp"
             android:layout_weight="1"
             android:insetTop="0dp"
@@ -89,7 +124,7 @@
             android:id="@+id/btnFavSetStart"
             style="@style/Widget.Material3.Button.OutlinedButton"
             android:layout_width="0dp"
-            android:layout_height="34dp"
+            android:layout_height="48dp"
             android:layout_marginHorizontal="4dp"
             android:layout_weight="1"
             android:insetTop="0dp"
@@ -97,7 +132,7 @@
             android:minWidth="0dp"
             android:minHeight="0dp"
             android:paddingHorizontal="4dp"
-            android:text="设起点"
+            android:text="@string/set_start"
             android:textColor="@color/sky_dark"
             android:textSize="12sp"
             app:strokeColor="@color/sky_border" />
@@ -106,7 +141,7 @@
             android:id="@+id/btnFavSetEnd"
             style="@style/Widget.Material3.Button.OutlinedButton"
             android:layout_width="0dp"
-            android:layout_height="34dp"
+            android:layout_height="48dp"
             android:layout_marginStart="4dp"
             android:layout_weight="1"
             android:insetTop="0dp"
@@ -114,7 +149,7 @@
             android:minWidth="0dp"
             android:minHeight="0dp"
             android:paddingHorizontal="4dp"
-            android:text="设终点"
+            android:text="@string/set_end"
             android:textColor="@color/sky_dark"
             android:textSize="12sp"
             app:strokeColor="@color/sky_border" />

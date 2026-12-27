@@ -3,6 +3,7 @@
 package io.github.luo5.mistcompass.util
 
 import io.github.luo5.mistcompass.config.ConfigManager.MockConfig
+import io.github.luo5.mistcompass.config.Playback
 import java.util.concurrent.ThreadLocalRandom
 
 /**
@@ -20,28 +21,25 @@ object MockLocationFactory {
         val bearingDegrees: Float,
         val preserveMockFlag: Boolean,
         val satellites: Int?
-    )
+    ) {
+        val verticalAccuracyMeters get() = (accuracyMeters * 1.2f).coerceAtLeast(3f)
+        val speedAccuracyMps get() = if (speedMps > 0f) 0.5f else 0.1f
+        val bearingAccuracyDegrees get() = if (speedMps > 0f) 8f else 15f
+    }
 
     fun computeSample(
         provider: String,
         config: MockConfig,
         elapsedRouteSeconds: Double,
-        rng: ThreadLocalRandom = ThreadLocalRandom.current()
+        rng: ThreadLocalRandom = ThreadLocalRandom.current(),
+        nowElapsedMs: Long = 0L
     ): Sample {
         val lat: Double
         val lng: Double
         val speed: Float
         val bearing: Float
         if (config.isRouteReady()) {
-            val pt = CoordinateConverter.interpolateRoutePosition(
-                config.routeStartWgsLat,
-                config.routeStartWgsLng,
-                config.routeEndWgsLat,
-                config.routeEndWgsLng,
-                config.routeSpeedMps,
-                elapsedRouteSeconds.coerceAtLeast(0.0),
-                config.routeLoopMode
-            )
+            val pt = config.routeEngine.sample(config.routeSpeedMps, elapsedRouteSeconds, config.routeLoopMode)
             val jittered = CoordinateConverter.applyRandomJitter(
                 pt.lat,
                 pt.lng,
@@ -49,7 +47,7 @@ object MockLocationFactory {
             )
             lat = jittered.lat
             lng = jittered.lng
-            speed = if (pt.speedMps > 0f) pt.speedMps * (0.95f + rng.nextFloat() * 0.10f) else 0.0f
+            speed = if (!config.routePaused && pt.speedMps > 0f) pt.speedMps * config.routeRate * (0.95f + rng.nextFloat() * 0.10f) else 0.0f
             bearing = pt.bearingDegrees
         } else {
             val jittered = CoordinateConverter.applyRandomJitter(
@@ -59,15 +57,18 @@ object MockLocationFactory {
             )
             lat = jittered.lat
             lng = jittered.lng
-            speed = 0.0f
-            bearing = 0.0f
+            // A lost overlay, process death or reboot must not leave a moving fixed point.
+            val live = config.joystickElapsed > 0 && nowElapsedMs >= config.joystickElapsed &&
+                nowElapsedMs - config.joystickElapsed <= 2500L
+            speed = if (live) config.joystickSpeed else 0f
+            bearing = if (live) config.joystickBearing else 0f
         }
 
         val accMin = config.accuracyMinMeters.takeIf { it.isFinite() }?.coerceIn(1.0f, 500.0f) ?: 5.0f
         val accMax = config.accuracyMaxMeters.takeIf { it.isFinite() }?.coerceIn(accMin, 500.0f) ?: accMin
         val accuracy = if (accMax > accMin) accMin + rng.nextFloat() * (accMax - accMin) else accMin
         val baseAlt = config.altitudeMeters.takeIf { it.isFinite() } ?: 45.0
-        val altitude = baseAlt + (rng.nextDouble() - 0.5) * 0.6
+        val altitude = (baseAlt + (rng.nextDouble() - 0.5) * 0.6).coerceIn(-500.0, 10000.0)
         val sats = if (provider == "gps") rng.nextInt(9, 16) else null
 
         return Sample(
@@ -87,11 +88,7 @@ object MockLocationFactory {
         nowWallMs: Long,
         nowElapsedMs: Long
     ): Double {
-        return if (config.routeStartElapsedMs > 0L && nowElapsedMs >= config.routeStartElapsedMs) {
-            (nowElapsedMs - config.routeStartElapsedMs) / 1000.0
-        } else {
-            (nowWallMs - config.routeStartTimeMs).coerceAtLeast(0L) / 1000.0
-        }
+        return Playback.seconds(config, nowWallMs, nowElapsedMs)
     }
 
     fun coarseCoordText(lat: Double, lng: Double): String {

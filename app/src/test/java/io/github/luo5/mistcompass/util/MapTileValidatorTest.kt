@@ -65,13 +65,48 @@ class MapTileValidatorTest {
             "https://user@tile.openstreetmap.org/{z}/{x}/{y}.png",
             "https://tile.openstreetmap.org\\@127.0.0.1/{z}/{x}/{y}.png",
             "https://[fe80::1%25eth0]/{z}/{x}/{y}.png",
-            "https://{s}.internal/{z}/{x}/{y}.png"
+            "https://{s}.internal/{z}/{x}/{y}.png",
+            "https://[::ffff:0:127.0.0.1]/{z}/{x}/{y}.png",
+            "https://[64:ff9b:1::127.0.0.1]/{z}/{x}/{y}.png",
+            "https://[fec0::1]/{z}/{x}/{y}.png",
+            "https://[2002:7f00:0001::1]/{z}/{x}/{y}.png",
+            "https://172.{z}.0.1/{x}/{y}.png",
+            "https://{z}.0.0.1/{x}/{y}.png"
         )
         for (tpl in blocked) {
             assertFalse("Should block SSRF template: $tpl", MapTileValidator.isValidCustomTemplate(tpl))
         }
+        assertTrue(MapTileValidator.isValidCustomTemplate("https://t{s:numeric}.example.org/{z}/{x}/{y}.png"))
+        assertTrue(MapTileValidator.isValidCustomTemplate("https://{S}.example.org/{z}/{x}/{y}.png"))
+        val prevLocale = java.util.Locale.getDefault()
+        try {
+            java.util.Locale.setDefault(java.util.Locale("tr", "TR"))
+            assertFalse(MapTileValidator.isValidCustomTemplate("https://metadata.google.INTERNAL/{z}/{x}/{y}.png"))
+        } finally {
+            java.util.Locale.setDefault(prevLocale)
+        }
         assertFalse(MapTileValidator.isSafeTileRequestUrl("http://tile.openstreetmap.org/1/2/3.png"))
         assertFalse(MapTileValidator.isSafeTileRequestUrl("https://192.168.1.1/1/2/3.png"))
         assertTrue(MapTileValidator.isSafeTileRequestUrl("https://tile.openstreetmap.org/15/26979/12412.png"))
+    }
+
+    @Test fun templatesAndExpandedRequestsHaveSeparateBounds() {
+        val template = "https://tiles.example.org/{z}/{x}/{y}.png?style="
+        val request = "https://tiles.example.org/15/12345/23456.png?style="
+        assertTrue(MapTileValidator.isValidCustomTemplate(template.padEnd(2048, 'a')))
+        assertFalse(MapTileValidator.isValidCustomTemplate(template.padEnd(2049, 'a')))
+        assertTrue(MapTileValidator.isSafeTileRequestUrl(request.padEnd(4096, 'a')))
+        assertFalse(MapTileValidator.isSafeTileRequestUrl(request.padEnd(4097, 'a')))
+    }
+
+    @Test fun requireQualifiedHostBoundedLabelsAndValidPorts() {
+        fun accepted(host: String) = MapTileValidator.isValidCustomTemplate("https://$host/{z}/{x}/{y}.png")
+        assertTrue(accepted("tiles.example.org:443"))
+        assertTrue(accepted("a".repeat(63) + ".example.org"))
+        assertFalse(accepted("a".repeat(64) + ".example.org"))
+        assertFalse(accepted("tiles"))
+        assertFalse(accepted("tiles.example.org:"))
+        assertFalse(accepted("tiles.example.org:0"))
+        assertFalse(accepted("tiles.example.org:65536"))
     }
 }

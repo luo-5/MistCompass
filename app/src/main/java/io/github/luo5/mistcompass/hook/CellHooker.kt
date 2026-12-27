@@ -2,9 +2,9 @@
 // Copyright (C) 2026 luo-5
 package io.github.luo5.mistcompass.hook
 
-import android.os.Binder
 import io.github.luo5.mistcompass.config.ConfigManager
 import io.github.luo5.mistcompass.util.SafeReflection
+import java.lang.reflect.Method
 import java.util.Collections
 
 /**
@@ -31,11 +31,14 @@ object CellHooker {
                         if (param.throwable != null) return
                         val config = ConfigManager.HookConfigStore.getConfig()
                         if (!config.enabled || !config.blockCellInfo) return
-                        if (!PackageUidResolver.isCallingUidTarget(config)) return
+                        val callingPackage = param.args?.firstOrNull() as? String
+                        if (!PackageUidResolver.isCallingUidTarget(config, callingPackage)) return
 
-                        param.result = Collections.emptyList<Any>()
-                        SafeReflection.logHitThrottled("PIM.getAllCellInfo:${Binder.getCallingUid()}") {
-                            "Blocked PhoneInterfaceManager.getAllCellInfo for uid=${Binder.getCallingUid()}"
+                        val empty = Collections.emptyList<Any>()
+                        if ((param.method as? Method)?.returnType?.isInstance(empty) != true) return
+                        param.result = empty
+                        SafeReflection.logHitThrottled("PIM.getAllCellInfo") {
+                            "Blocked PhoneInterfaceManager.getAllCellInfo"
                         }
                     }
                 }
@@ -49,11 +52,13 @@ object CellHooker {
                         if (param.throwable != null) return
                         val config = ConfigManager.HookConfigStore.getConfig()
                         if (!config.enabled || !config.blockCellInfo) return
-                        if (!PackageUidResolver.isCallingUidTarget(config)) return
+                        val callingPackage = param.args?.firstOrNull() as? String
+                        if (!PackageUidResolver.isCallingUidTarget(config, callingPackage)) return
 
+                        if ((param.method as? Method)?.returnType?.isPrimitive != false) return
                         param.result = null
-                        SafeReflection.logHitThrottled("PIM.getCellLocation:${Binder.getCallingUid()}") {
-                            "Blocked PhoneInterfaceManager.getCellLocation for uid=${Binder.getCallingUid()}"
+                        SafeReflection.logHitThrottled("PIM.getCellLocation") {
+                            "Blocked PhoneInterfaceManager.getCellLocation"
                         }
                     }
                 }
@@ -66,23 +71,23 @@ object CellHooker {
                     override fun onBefore(param: MethodHookParam) {
                         val config = ConfigManager.HookConfigStore.getConfig()
                         if (!config.enabled || !config.blockCellInfo) return
-                        if (!PackageUidResolver.isCallingUidTarget(config)) return
+                        val callingPackage = param.args?.firstOrNull { it is String } as? String
+                        if (!PackageUidResolver.isCallingUidTarget(config, callingPackage)) return
 
-                        // 寻找 ICellInfoCallback 回调参数，直接返回空基站列表并拦截真实请求
-                        val args = param.args ?: return
-                        for (arg in args) {
-                            if (arg != null && arg.javaClass.name.contains("CellInfoCallback")) {
-                                SafeReflection.callMethodOrNull(
-                                    arg,
-                                    "onCellInfo",
-                                    Collections.emptyList<Any>()
-                                )
-                                break
-                            }
-                        }
+                        // Only complete a recognized callback. Other signatures stay with the system.
+                        if ((param.method as? Method)?.returnType != Void.TYPE) return
+                        val callback = param.args?.firstOrNull {
+                            it != null && it.javaClass.name.contains("CellInfoCallback")
+                        } ?: return
+                        val empty = Collections.emptyList<Any>()
+                        val deliver = callback.javaClass.methods.firstOrNull {
+                            it.name == "onCellInfo" && it.parameterTypes.singleOrNull()?.isInstance(empty) == true
+                        } ?: return
+                        deliver.isAccessible = true
+                        deliver.invoke(callback, empty)
                         param.result = null
-                        SafeReflection.logHitThrottled("PIM.requestCellInfoUpdate:${Binder.getCallingUid()}") {
-                            "Blocked PhoneInterfaceManager.requestCellInfoUpdate for uid=${Binder.getCallingUid()}"
+                        SafeReflection.logHitThrottled("PIM.requestCellInfoUpdate") {
+                            "Blocked PhoneInterfaceManager.requestCellInfoUpdate"
                         }
                     }
                 }

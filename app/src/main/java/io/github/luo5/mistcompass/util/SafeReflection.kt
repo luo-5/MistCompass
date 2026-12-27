@@ -7,7 +7,6 @@ import de.robv.android.xposed.XC_MethodHook
 import de.robv.android.xposed.XposedBridge
 import de.robv.android.xposed.XposedHelpers
 import java.lang.reflect.Modifier
-import java.util.concurrent.ConcurrentHashMap
 
 /**
  * system_server 安全反射与防崩溃辅助工具。
@@ -17,8 +16,7 @@ object SafeReflection {
 
     const val TAG = "MistCompass"
 
-    private const val MAX_THROTTLE_KEYS = 256
-    private val lastHitLogMs = ConcurrentHashMap<String, Long>()
+    private val throttle = HookLogThrottle()
 
     fun logInfo(message: String) {
         try {
@@ -33,16 +31,7 @@ object SafeReflection {
         message: () -> String
     ) {
         try {
-            val now = SystemClock.elapsedRealtime()
-            if (lastHitLogMs.size >= MAX_THROTTLE_KEYS) {
-                val oldest = lastHitLogMs.entries.sortedBy { it.value }.take(64).map { it.key }
-                for (k in oldest) lastHitLogMs.remove(k)
-            }
-            val prev = lastHitLogMs[key] ?: 0L
-            if (now - prev >= intervalMs) {
-                lastHitLogMs[key] = now
-                logInfo(message())
-            }
+            if (throttle.acquire(key, SystemClock.elapsedRealtime(), intervalMs)) logInfo(message())
         } catch (_: Throwable) {
         }
     }
@@ -56,9 +45,10 @@ object SafeReflection {
 
     fun logError(message: String, throwable: Throwable? = null) {
         try {
-            XposedBridge.log("[$TAG][E] $message")
-            if (throwable != null) {
-                XposedBridge.log(throwable)
+            if (throttle.acquire("error:$message", SystemClock.elapsedRealtime(), 30_000L)) {
+                // Exception messages and stack traces can contain provider data and caller identifiers.
+                val type = throwable?.javaClass?.simpleName.orEmpty()
+                XposedBridge.log("[$TAG][E] $message $type")
             }
         } catch (_: Throwable) {
         }
@@ -68,7 +58,7 @@ object SafeReflection {
         try {
             block()
         } catch (t: Throwable) {
-            logError("Action [$action] failed safely: ${t.message}", t)
+            logError("Action [$action] failed safely", t)
         }
     }
 
@@ -77,19 +67,11 @@ object SafeReflection {
         protected open fun onAfter(param: MethodHookParam) {}
 
         final override fun beforeHookedMethod(param: MethodHookParam) {
-            try {
-                onBefore(param)
-            } catch (t: Throwable) {
-                logError("beforeHookedMethod [$hookName] suppressed error: ${t.message}", t)
-            }
+            safeRun("before/$hookName") { onBefore(param) }
         }
 
         final override fun afterHookedMethod(param: MethodHookParam) {
-            try {
-                onAfter(param)
-            } catch (t: Throwable) {
-                logError("afterHookedMethod [$hookName] suppressed error: ${t.message}", t)
-            }
+            safeRun("after/$hookName") { onAfter(param) }
         }
     }
 
@@ -120,8 +102,10 @@ object SafeReflection {
             var count = 0
             for (method in clazz.declaredMethods) {
                 if (method.name == methodName && !Modifier.isAbstract(method.modifiers)) {
-                    XposedBridge.hookMethod(method, callback)
-                    count++
+                    safeRun("hook/${clazz.name}#$methodName") {
+                        XposedBridge.hookMethod(method, callback)
+                        count++
+                    }
                 }
             }
             count
@@ -167,5 +151,19 @@ object SafeReflection {
         } catch (_: Throwable) {
             null
         }
+    }
+}
+
+/** Atomically claim each log interval, even across concurrent Binder callbacks. */
+internal class HookLogThrottle(private val capacity: Int = 256) {
+    private val hits = LinkedHashMap<String, Long>(16, 0.75f, true)
+
+    @Synchronized
+    fun acquire(key: String, now: Long, interval: Long): Boolean {
+        val previous = hits[key]
+        if (previous != null && now >= previous && now - previous < interval) return false
+        hits[key] = now
+        if (hits.size > capacity) hits.remove(hits.keys.first())
+        return true
     }
 }

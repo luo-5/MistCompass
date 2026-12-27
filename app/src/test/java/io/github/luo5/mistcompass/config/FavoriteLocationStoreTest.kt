@@ -7,6 +7,33 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class FavoriteLocationStoreTest {
+    @Test fun oldFavoritesDefaultToUnpinnedAndNoTags() {
+        val old = """[{"id":"a","name":"Hill","lat":0,"lng":0,"createdAt":2}]"""
+        val item = FavoriteLocationStore.parseJson(old).single()
+        assertEquals(false, item.pinned)
+        assertEquals(emptyList<String>(), item.tags)
+        val changed = item.copy(pinned = true, tags = listOf("Park", "Trail"))
+        assertEquals(listOf(changed), FavoriteLocationStore.parseJson(FavoriteLocationStore.encode(listOf(changed))))
+    }
+
+    @Test fun pinOrderAndSearchPreserveRelativeOrder() {
+        val a = FavoriteLocationStore.FavoriteLocation("a", "Station", 0.0, 1.0, ConfigManager.CoordSystem.WGS84, 1)
+        val b = a.copy(id = "b", name = "Museum", pinned = true, tags = listOf("tram station"))
+        val c = a.copy(id = "c", name = "Park", pinned = true)
+        val items = listOf(a, b, c)
+        assertEquals(listOf(b, c, a), FavoriteLocationStore.search(items, ""))
+        assertEquals(listOf(b, a), FavoriteLocationStore.search(items, "  STATION  "))
+        assertEquals(listOf(b, c, a), FavoriteLocationStore.parseJson(FavoriteLocationStore.encode(items)))
+    }
+
+    @Test fun invalidLocationsAndTagNormalization() {
+        assertEquals(listOf("Tree", "park"), FavoriteLocationStore.tags("Tree， park, tree ;;"))
+        assertEquals(12, FavoriteLocationStore.tags((0..20).joinToString(",")).size)
+        assertEquals(32, FavoriteLocationStore.tags("x".repeat(50)).single().length)
+        val invalid = """[{"id":"x","lat":91,"lng":1},{"id":"y","lat":"NaN","lng":1}]"""
+        assertEquals(0, FavoriteLocationStore.parseJson(invalid).size)
+    }
+
 
     @Test
     fun validateCoordinate_rejectsNaNAndOutOfBounds() {

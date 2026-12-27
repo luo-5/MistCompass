@@ -37,16 +37,46 @@
         <TextView
             android:id="@+id/btnAddCurrentFav"
             android:layout_width="wrap_content"
+            android:gravity="center_vertical"
             android:layout_height="wrap_content"
+            android:minHeight="48dp"
             android:background="@drawable/bg_btn_secondary_glass"
             android:clickable="true"
             android:focusable="true"
             android:paddingHorizontal="10dp"
             android:paddingVertical="4dp"
-            android:text="+ 收藏当前"
+            android:text="@string/add_current"
             android:textColor="@color/sky_deep"
             android:textSize="12sp"
             android:textStyle="bold" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <EditText
+            android:id="@+id/favSearch"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:hint="@string/fav_search"
+            android:minHeight="48dp"
+            android:singleLine="true"
+            android:textSize="14sp"
+            android:importantForAutofill="no"
+            android:inputType="textNoSuggestions" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/clearFavorites"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:text="@string/fav_clear"
+            android:textColor="@color/sakura_deep" />
     </LinearLayout>
 
     <FrameLayout
@@ -86,6 +116,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
+                android:id="@+id/favEmptyText"
                 android:text="@string/msg_favorites_empty"
                 android:textColor="@color/text_muted"
                 android:textSize="13sp" />
@@ -96,7 +127,7 @@
         android:id="@+id/btnCloseFavDialog"
         style="@style/Widget.Material3.Button.TonalButton"
         android:layout_width="match_parent"
-        android:layout_height="44dp"
+        android:layout_height="48dp"
         android:layout_marginTop="12dp"
         android:text="@string/action_close"
         android:textColor="@color/sky_dark"

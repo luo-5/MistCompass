@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<androidx.coordinatorlayout.widget.CoordinatorLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/rootCoordinator"
@@ -13,6 +13,7 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:scaleType="centerCrop"
+        android:foreground="@color/mist_overlay"
         android:src="@drawable/bg_main_mist"
         tools:ignore="ContentDescription" />
 
@@ -39,6 +40,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="center_vertical"
+                android:baselineAligned="false"
                 android:orientation="horizontal">
 
                 <ImageView
@@ -73,12 +75,15 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="3dp"
                         android:gravity="center_vertical"
+                        android:baselineAligned="false"
                         android:orientation="horizontal">
 
                         <TextView
                             android:id="@+id/tvStatusBadge"
                             android:layout_width="wrap_content"
+                            android:gravity="center_vertical"
                             android:layout_height="wrap_content"
+                            android:minHeight="48dp"
                             android:background="@drawable/bg_glass_pill"
                             android:clickable="true"
                             android:focusable="true"
@@ -97,7 +102,7 @@
                             android:background="@drawable/bg_glass_pill"
                             android:paddingHorizontal="8dp"
                             android:paddingVertical="2dp"
-                            android:text="全部应用"
+                            android:text="@string/scope_all"
                             android:textColor="@color/sky_dark"
                             android:textSize="11sp"
                             android:textStyle="bold" />
@@ -106,8 +111,8 @@
 
                 <ImageButton
                     android:id="@+id/btnAbout"
-                    android:layout_width="40dp"
-                    android:layout_height="40dp"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:contentDescription="@string/cd_about_button"
                     android:padding="8dp"
@@ -176,7 +181,7 @@
                         <com.google.android.material.button.MaterialButtonToggleGroup
                             android:id="@+id/toggleWorkMode"
                             android:layout_width="match_parent"
-                            android:layout_height="38dp"
+                            android:layout_height="48dp"
                             android:layout_marginTop="6dp"
                             app:checkedButton="@id/btnModeStandalone"
                             app:selectionRequired="true"
@@ -186,7 +191,7 @@
                                 android:id="@+id/btnModeStandalone"
                                 style="@style/Widget.Material3.Button.OutlinedButton"
                                 android:layout_width="0dp"
-                                android:layout_height="38dp"
+                                android:layout_height="48dp"
                                 android:layout_weight="1"
                                 android:insetTop="0dp"
                                 android:insetBottom="0dp"
@@ -201,7 +206,7 @@
                                 android:id="@+id/btnModeLsposed"
                                 style="@style/Widget.Material3.Button.OutlinedButton"
                                 android:layout_width="0dp"
-                                android:layout_height="38dp"
+                                android:layout_height="48dp"
                                 android:layout_weight="1"
                                 android:insetTop="0dp"
                                 android:insetBottom="0dp"
@@ -227,6 +232,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="4dp"
                             android:gravity="bottom"
+                            android:baselineAligned="false"
                             android:orientation="horizontal">
 
                             <LinearLayout
@@ -242,7 +248,7 @@
                                     android:background="@drawable/bg_glass_pill"
                                     android:paddingHorizontal="8dp"
                                     android:paddingVertical="2dp"
-                                    android:text="定点模式"
+                                    android:text="@string/mode_point"
                                     android:textColor="@color/sky_deep"
                                     android:textSize="12sp"
                                     android:textStyle="bold" />
@@ -251,7 +257,7 @@
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
                                     android:layout_marginTop="6dp"
-                                    android:text="开启后，目标应用将使用下方位置"
+                                    android:text="@string/simulation_help"
                                     android:textColor="@color/text_muted"
                                     android:textSize="12sp" />
                             </LinearLayout>
@@ -266,6 +272,140 @@
                                 android:src="@drawable/img_card_location"
                                 tools:ignore="ContentDescription" />
                         </LinearLayout>
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="12dp"
+                        android:background="@drawable/bg_glass_card"
+                        android:orientation="vertical"
+                        android:padding="16dp">
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/strategy"
+                            android:textColor="@color/text_bright"
+                            android:textStyle="bold"
+                            android:textSize="16sp" />
+
+                        <RadioGroup
+                            android:id="@+id/strategyOptions"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical">
+                        <RadioButton
+                            android:id="@+id/strategyFixed"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/strategy_fixed" />
+
+                        <RadioButton
+                            android:id="@+id/strategyRoute"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/strategy_route" />
+
+                        <RadioButton
+                            android:id="@+id/strategyCircle"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/strategy_circle" />
+
+                        <RadioButton
+                            android:id="@+id/strategyGrid"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/strategy_grid" />
+
+                        </RadioGroup>
+
+                        <TextView
+                            android:id="@+id/strategyHelp"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/strategy_help" android:textColor="@color/text_muted" />
+
+                        <TextView
+                            android:id="@+id/radiusLabel"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/radius" android:gravity="center_vertical" />
+
+                        <RadioGroup
+                            android:id="@+id/radiusOptions"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical">
+                        <RadioButton
+                            android:id="@+id/radius500"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/radius_500" />
+
+                        <RadioButton
+                            android:id="@+id/radius1000"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/radius_1000" />
+
+                        <RadioButton
+                            android:id="@+id/radius3000"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/radius_3000" />
+
+                        <RadioButton
+                            android:id="@+id/radius5000"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/radius_5000" />
+
+                        </RadioGroup>
+
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="12dp"
+                        android:background="@drawable/bg_glass_card"
+                        android:orientation="vertical"
+                        android:padding="16dp">
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/joystick_title"
+                            android:textColor="@color/text_bright"
+                            android:textStyle="bold"
+                            android:textSize="16sp" />
+
+                        <TextView
+                            android:id="@+id/joystickHelp"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/joystick_help" android:textColor="@color/text_muted" />
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/joystick"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/joystick_title" android:saveEnabled="false" />
+
                     </LinearLayout>
 
                     <!-- 目标坐标卡片 -->
@@ -292,6 +432,7 @@
                             android:id="@+id/toggleCoordSystem"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
+                            android:minHeight="48dp"
                             android:layout_marginTop="10dp"
                             app:checkedButton="@id/btnCoordGcj02"
                             app:selectionRequired="true"
@@ -302,6 +443,7 @@
                                 style="@style/Widget.Material3.Button.OutlinedButton"
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
+                                android:minHeight="48dp"
                                 android:layout_weight="1"
                                 android:text="@string/coord_gcj02"
                                 android:textColor="@color/sky_dark"
@@ -313,6 +455,7 @@
                                 style="@style/Widget.Material3.Button.OutlinedButton"
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
+                                android:minHeight="48dp"
                                 android:layout_weight="1"
                                 android:text="@string/coord_wgs84"
                                 android:textColor="@color/sky_dark"
@@ -325,6 +468,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="10dp"
+                            android:baselineAligned="false"
                             android:orientation="horizontal">
 
                             <com.google.android.material.textfield.TextInputLayout
@@ -344,7 +488,8 @@
                                     android:inputType="numberDecimal|numberSigned"
                                     android:singleLine="true"
                                     android:textColor="@color/text_bright"
-                                    android:textSize="13sp" />
+                                    android:textSize="13sp"
+                                    android:importantForAutofill="no" />
                             </com.google.android.material.textfield.TextInputLayout>
 
                             <com.google.android.material.textfield.TextInputLayout
@@ -364,7 +509,8 @@
                                     android:inputType="numberDecimal|numberSigned"
                                     android:singleLine="true"
                                     android:textColor="@color/text_bright"
-                                    android:textSize="13sp" />
+                                    android:textSize="13sp"
+                                    android:importantForAutofill="no" />
                             </com.google.android.material.textfield.TextInputLayout>
                         </LinearLayout>
 
@@ -372,7 +518,7 @@
                         <androidx.appcompat.widget.AppCompatButton
                             android:id="@+id/btnPickOnMap"
                             android:layout_width="match_parent"
-                            android:layout_height="44dp"
+                            android:layout_height="48dp"
                             android:layout_marginTop="12dp"
                             android:background="@drawable/bg_btn_primary_gradient"
                             android:stateListAnimator="@null"
@@ -385,13 +531,14 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
+                            android:baselineAligned="false"
                             android:orientation="horizontal">
 
                             <com.google.android.material.button.MaterialButton
                                 android:id="@+id/btnPasteCoords"
                                 style="@style/Widget.Material3.Button.TonalButton"
                                 android:layout_width="0dp"
-                                android:layout_height="40dp"
+                                android:layout_height="48dp"
                                 android:layout_marginEnd="4dp"
                                 android:layout_weight="1"
                                 android:text="@string/btn_paste_coords"
@@ -403,15 +550,179 @@
                                 android:id="@+id/btnCopyCoords"
                                 style="@style/Widget.Material3.Button.TonalButton"
                                 android:layout_width="0dp"
-                                android:layout_height="40dp"
+                                android:layout_height="48dp"
                                 android:layout_marginStart="4dp"
                                 android:layout_weight="1"
-                                android:text="复制坐标"
+                                android:text="@string/copy_coordinates"
                                 android:textColor="@color/sky_dark"
                                 android:textSize="12sp"
                                 app:backgroundTint="@color/sky_soft_bg" />
                         </LinearLayout>
                     </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="12dp"
+                        android:background="@drawable/bg_glass_card"
+                        android:orientation="vertical"
+                        android:padding="16dp">
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/stop_title"
+                            android:textColor="@color/text_bright"
+                            android:textStyle="bold" />
+
+                        <RadioGroup
+                            android:id="@+id/stopOptions"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content">
+
+                            <RadioButton
+                                android:id="@+id/stopOff"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:minHeight="48dp"
+                                android:text="@string/stop_off" />
+
+                            <RadioButton
+                                android:id="@+id/stop15"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:minHeight="48dp"
+                                android:text="@string/stop_15" />
+
+                            <RadioButton
+                                android:id="@+id/stop30"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:minHeight="48dp"
+                                android:text="@string/stop_30" />
+
+                            <RadioButton
+                                android:id="@+id/stop60"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:minHeight="48dp"
+                                android:text="@string/stop_60" />
+
+                            <RadioButton
+                                android:id="@+id/stopCustom"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:minHeight="48dp"
+                                android:text="@string/stop_custom" />
+                        </RadioGroup>
+
+                        <EditText
+                            android:id="@+id/stopCustomMinutes"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:hint="@string/stop_custom_hint"
+                            android:inputType="number"
+                            android:minHeight="48dp"
+                            android:visibility="gone"
+                            android:importantForAutofill="no" />
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/stopAfterRoute"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/stop_after_route" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="12dp"
+                        android:background="@drawable/bg_glass_card"
+                        android:orientation="vertical"
+                        android:padding="16dp">
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/profiles_title"
+                            android:textColor="@color/text_bright"
+                            android:textStyle="bold"
+                            android:textSize="16sp" />
+
+                        <EditText
+                            android:id="@+id/profileName"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:hint="@string/profiles_name" android:singleLine="true" android:maxLength="64"
+                            android:importantForAutofill="no"
+                            android:inputType="textNoSuggestions" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/profileSave"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/profiles_save" />
+
+                        <Spinner
+                            android:id="@+id/profileList"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:contentDescription="@string/profiles_title" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/profileApply"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/profiles_apply" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/profileRename"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/profiles_rename" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/profileDelete"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/profiles_delete" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/profileExport"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/profiles_export" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/profileImport"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/profiles_import" />
+
+                    </LinearLayout>
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/geoTools"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/geo_title" />
 
                     <!-- 常用地点收藏夹卡片 -->
                     <LinearLayout
@@ -428,6 +739,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:gravity="center_vertical"
+                            android:baselineAligned="false"
                             android:orientation="horizontal">
 
                             <TextView
@@ -442,7 +754,9 @@
                             <TextView
                                 android:id="@+id/btnAddFavorite"
                                 android:layout_width="wrap_content"
+                                android:gravity="center_vertical"
                                 android:layout_height="wrap_content"
+                                android:minHeight="48dp"
                                 android:background="@drawable/bg_btn_secondary_glass"
                                 android:clickable="true"
                                 android:focusable="true"
@@ -456,7 +770,9 @@
                             <TextView
                                 android:id="@+id/btnManageFavorites"
                                 android:layout_width="wrap_content"
+                                android:gravity="center_vertical"
                                 android:layout_height="wrap_content"
+                                android:minHeight="48dp"
                                 android:layout_marginStart="6dp"
                                 android:background="@drawable/bg_btn_secondary_glass"
                                 android:clickable="true"
@@ -475,6 +791,35 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="10dp"
                             app:singleLine="false" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="12dp"
+                        android:background="@drawable/bg_glass_card"
+                        android:orientation="vertical"
+                        android:padding="16dp">
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/recent_title"
+                            android:textColor="@color/text_bright"
+                            android:textStyle="bold" />
+
+                        <com.google.android.material.chip.ChipGroup
+                            android:id="@+id/recents"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/clearRecents"
+                            style="@style/Widget.Material3.Button.TextButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/clear_recents" />
                     </LinearLayout>
 
                     <!-- WGS-84 实际注入预览框 -->
@@ -499,7 +844,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="4dp"
                             android:fontFamily="monospace"
-                            android:text="39.907328, 116.391242"
+                            tools:text="39.907328, 116.391242"
                             android:textColor="@color/text_bright"
                             android:textSize="13sp"
                             android:textStyle="bold" />
@@ -562,6 +907,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
                             android:gravity="bottom"
+                            android:baselineAligned="false"
                             android:orientation="horizontal">
 
                             <LinearLayout
@@ -574,63 +920,57 @@
                                     android:id="@+id/tvRouteProgressPercent"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:text="进度 0%"
+                                    android:text="@string/progress_zero"
                                     android:textColor="@color/sky_deep"
                                     android:textSize="12sp"
                                     android:textStyle="bold" />
 
-                                <LinearLayout
+                                <GridLayout
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
                                     android:layout_marginTop="8dp"
-                                    android:orientation="horizontal">
+                                    android:columnCount="2">
 
-                                    <LinearLayout
+                                    <TextView
                                         android:layout_width="0dp"
+                                        android:layout_columnWeight="1"
+                                        android:layout_gravity="fill_horizontal"
                                         android:layout_height="wrap_content"
-                                        android:layout_weight="1"
-                                        android:orientation="vertical">
+                                        android:text="@string/route_eta"
+                                        android:textColor="@color/text_muted"
+                                        android:textSize="11sp" />
 
-                                        <TextView
-                                            android:layout_width="wrap_content"
-                                            android:layout_height="wrap_content"
-                                            android:text="距离 / 预计用时"
-                                            android:textColor="@color/text_muted"
-                                            android:textSize="11sp" />
-
-                                        <TextView
-                                            android:id="@+id/tvRouteDistanceEta"
-                                            android:layout_width="wrap_content"
-                                            android:layout_height="wrap_content"
-                                            android:text="-- km / --"
-                                            android:textColor="@color/text_bright"
-                                            android:textSize="12sp"
-                                            android:textStyle="bold" />
-                                    </LinearLayout>
-
-                                    <LinearLayout
+                                    <TextView
                                         android:layout_width="0dp"
+                                        android:layout_columnWeight="1"
+                                        android:layout_gravity="fill_horizontal"
                                         android:layout_height="wrap_content"
-                                        android:layout_weight="1"
-                                        android:orientation="vertical">
+                                        android:text="@string/route_heading"
+                                        android:textColor="@color/text_muted"
+                                        android:textSize="11sp" />
 
-                                        <TextView
-                                            android:layout_width="wrap_content"
-                                            android:layout_height="wrap_content"
-                                            android:text="方向 / 速度"
-                                            android:textColor="@color/text_muted"
-                                            android:textSize="11sp" />
+                                    <TextView
+                                        android:id="@+id/tvRouteDistanceEta"
+                                        android:layout_width="0dp"
+                                        android:layout_columnWeight="1"
+                                        android:layout_gravity="fill_horizontal"
+                                        android:layout_height="wrap_content"
+                                        android:text="@string/route_no_eta"
+                                        android:textColor="@color/text_bright"
+                                        android:textSize="12sp"
+                                        android:textStyle="bold" />
 
-                                        <TextView
-                                            android:id="@+id/tvRouteBearingSpeed"
-                                            android:layout_width="wrap_content"
-                                            android:layout_height="wrap_content"
-                                            android:text="--° / -- km/h"
-                                            android:textColor="@color/text_bright"
-                                            android:textSize="12sp"
-                                            android:textStyle="bold" />
-                                    </LinearLayout>
-                                </LinearLayout>
+                                    <TextView
+                                        android:id="@+id/tvRouteBearingSpeed"
+                                        android:layout_width="0dp"
+                                        android:layout_columnWeight="1"
+                                        android:layout_gravity="fill_horizontal"
+                                        android:layout_height="wrap_content"
+                                        android:text="@string/route_no_speed"
+                                        android:textColor="@color/text_bright"
+                                        android:textSize="12sp"
+                                        android:textStyle="bold" />
+                                </GridLayout>
 
                                 <TextView
                                     android:id="@+id/tvRouteCurrentCoord"
@@ -638,7 +978,7 @@
                                     android:layout_height="wrap_content"
                                     android:layout_marginTop="6dp"
                                     android:fontFamily="monospace"
-                                    android:text="当前位置: --, --"
+                                    android:text="@string/position_empty"
                                     android:textColor="@color/sky_dark"
                                     android:textSize="11sp" />
                             </LinearLayout>
@@ -654,16 +994,135 @@
                                 tools:ignore="ContentDescription" />
                         </LinearLayout>
 
+                        <SeekBar
+                            android:id="@+id/routeSeek"
+                            android:layout_width="match_parent"
+                            android:layout_height="48dp"
+                            android:contentDescription="@string/route_seek"
+                            android:max="1000" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/routeRate"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/route_info" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/routePause"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/route_pause" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/routeDraw"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/route_draw" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/routeImport"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/route_import" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/routeExport"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/route_export" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/routeKml"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/route_export_kml" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/routePair"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/route_pair" />
+
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnResetRouteTimer"
                             style="@style/Widget.Material3.Button.TonalButton"
                             android:layout_width="match_parent"
-                            android:layout_height="40dp"
+                            android:layout_height="48dp"
                             android:layout_marginTop="10dp"
                             android:text="@string/btn_reset_route_timer"
                             android:textColor="@color/sky_dark"
                             android:textSize="13sp"
                             app:backgroundTint="@color/sky_soft_bg" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="12dp"
+                        android:background="@drawable/bg_glass_card"
+                        android:orientation="vertical"
+                        android:padding="16dp">
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/record_title"
+                            android:textColor="@color/text_bright"
+                            android:textStyle="bold"
+                            android:textSize="16sp" />
+
+                        <TextView
+                            android:id="@+id/recordHelp"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/record_help" android:textColor="@color/text_muted" />
+
+                        <TextView
+                            android:id="@+id/recordCount"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:textColor="@color/text_bright" android:gravity="center_vertical" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/recordToggle"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/record_start" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/recordExport"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/record_export" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/recordReplay"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/record_replay" />
+
                     </LinearLayout>
 
                     <!-- 起终点设置卡片 -->
@@ -680,7 +1139,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="起点与终点"
+                            android:text="@string/route_points"
                             android:textColor="@color/text_bright"
                             android:textSize="15sp"
                             android:textStyle="bold" />
@@ -690,7 +1149,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
-                            android:text="🚩 起点"
+                            android:text="@string/route_start"
                             android:textColor="@color/sky_deep"
                             android:textSize="12sp"
                             android:textStyle="bold" />
@@ -699,6 +1158,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="4dp"
+                            android:baselineAligned="false"
                             android:orientation="horizontal">
 
                             <com.google.android.material.textfield.TextInputLayout
@@ -715,7 +1175,8 @@
                                     android:layout_height="wrap_content"
                                     android:inputType="numberDecimal|numberSigned"
                                     android:singleLine="true"
-                                    android:textSize="12sp" />
+                                    android:textSize="12sp"
+                                    android:importantForAutofill="no" />
                             </com.google.android.material.textfield.TextInputLayout>
 
                             <com.google.android.material.textfield.TextInputLayout
@@ -732,7 +1193,8 @@
                                     android:layout_height="wrap_content"
                                     android:inputType="numberDecimal|numberSigned"
                                     android:singleLine="true"
-                                    android:textSize="12sp" />
+                                    android:textSize="12sp"
+                                    android:importantForAutofill="no" />
                             </com.google.android.material.textfield.TextInputLayout>
                         </LinearLayout>
 
@@ -740,32 +1202,39 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="4dp"
+                            android:baselineAligned="false"
                             android:orientation="horizontal">
 
                             <com.google.android.material.button.MaterialButton
                                 android:id="@+id/btnRouteStartUseCurrent"
                                 style="@style/Widget.Material3.Button.TextButton"
-                                android:layout_width="wrap_content"
-                                android:layout_height="36dp"
-                                android:text="用当前点"
+                                android:layout_width="0dp"
+                                android:layout_weight="1"
+                                android:paddingHorizontal="4dp"
+                                android:layout_height="48dp"
+                                android:text="@string/use_current"
                                 android:textColor="@color/sky_deep"
                                 android:textSize="12sp" />
 
                             <com.google.android.material.button.MaterialButton
                                 android:id="@+id/btnRouteStartPickMap"
                                 style="@style/Widget.Material3.Button.TextButton"
-                                android:layout_width="wrap_content"
-                                android:layout_height="36dp"
-                                android:text="地图选"
+                                android:layout_width="0dp"
+                                android:layout_weight="1"
+                                android:paddingHorizontal="4dp"
+                                android:layout_height="48dp"
+                                android:text="@string/choose_map"
                                 android:textColor="@color/sky_deep"
                                 android:textSize="12sp" />
 
                             <com.google.android.material.button.MaterialButton
                                 android:id="@+id/btnRouteStartFromFav"
                                 style="@style/Widget.Material3.Button.TextButton"
-                                android:layout_width="wrap_content"
-                                android:layout_height="36dp"
-                                android:text="从收藏选"
+                                android:layout_width="0dp"
+                                android:layout_weight="1"
+                                android:paddingHorizontal="4dp"
+                                android:layout_height="48dp"
+                                android:text="@string/choose_saved"
                                 android:textColor="@color/sky_deep"
                                 android:textSize="12sp" />
                         </LinearLayout>
@@ -775,10 +1244,10 @@
                             android:id="@+id/btnSwapEndpoints"
                             style="@style/Widget.Material3.Button.OutlinedButton"
                             android:layout_width="wrap_content"
-                            android:layout_height="36dp"
+                            android:layout_height="48dp"
                             android:layout_gravity="center_horizontal"
                             android:layout_marginVertical="6dp"
-                            android:text="⇅ 交换起终点"
+                            android:text="@string/swap_route"
                             android:textColor="@color/sky_dark"
                             android:textSize="12sp"
                             app:strokeColor="@color/sky_border" />
@@ -787,7 +1256,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="🏁 终点"
+                            android:text="@string/route_end"
                             android:textColor="@color/status_warn_fg"
                             android:textSize="12sp"
                             android:textStyle="bold" />
@@ -796,6 +1265,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="4dp"
+                            android:baselineAligned="false"
                             android:orientation="horizontal">
 
                             <com.google.android.material.textfield.TextInputLayout
@@ -812,7 +1282,8 @@
                                     android:layout_height="wrap_content"
                                     android:inputType="numberDecimal|numberSigned"
                                     android:singleLine="true"
-                                    android:textSize="12sp" />
+                                    android:textSize="12sp"
+                                    android:importantForAutofill="no" />
                             </com.google.android.material.textfield.TextInputLayout>
 
                             <com.google.android.material.textfield.TextInputLayout
@@ -829,7 +1300,8 @@
                                     android:layout_height="wrap_content"
                                     android:inputType="numberDecimal|numberSigned"
                                     android:singleLine="true"
-                                    android:textSize="12sp" />
+                                    android:textSize="12sp"
+                                    android:importantForAutofill="no" />
                             </com.google.android.material.textfield.TextInputLayout>
                         </LinearLayout>
 
@@ -837,32 +1309,39 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="4dp"
+                            android:baselineAligned="false"
                             android:orientation="horizontal">
 
                             <com.google.android.material.button.MaterialButton
                                 android:id="@+id/btnRouteEndUseCurrent"
                                 style="@style/Widget.Material3.Button.TextButton"
-                                android:layout_width="wrap_content"
-                                android:layout_height="36dp"
-                                android:text="用当前点"
+                                android:layout_width="0dp"
+                                android:layout_weight="1"
+                                android:paddingHorizontal="4dp"
+                                android:layout_height="48dp"
+                                android:text="@string/use_current"
                                 android:textColor="@color/sky_deep"
                                 android:textSize="12sp" />
 
                             <com.google.android.material.button.MaterialButton
                                 android:id="@+id/btnRouteEndPickMap"
                                 style="@style/Widget.Material3.Button.TextButton"
-                                android:layout_width="wrap_content"
-                                android:layout_height="36dp"
-                                android:text="地图选"
+                                android:layout_width="0dp"
+                                android:layout_weight="1"
+                                android:paddingHorizontal="4dp"
+                                android:layout_height="48dp"
+                                android:text="@string/choose_map"
                                 android:textColor="@color/sky_deep"
                                 android:textSize="12sp" />
 
                             <com.google.android.material.button.MaterialButton
                                 android:id="@+id/btnRouteEndFromFav"
                                 style="@style/Widget.Material3.Button.TextButton"
-                                android:layout_width="wrap_content"
-                                android:layout_height="36dp"
-                                android:text="从收藏选"
+                                android:layout_width="0dp"
+                                android:layout_weight="1"
+                                android:paddingHorizontal="4dp"
+                                android:layout_height="48dp"
+                                android:text="@string/choose_saved"
                                 android:textColor="@color/sky_deep"
                                 android:textSize="12sp" />
                         </LinearLayout>
@@ -883,13 +1362,14 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:gravity="center_vertical"
+                            android:baselineAligned="false"
                             android:orientation="horizontal">
 
                             <TextView
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:text="移动速度"
+                                android:text="@string/speed_title"
                                 android:textColor="@color/text_bright"
                                 android:textSize="15sp"
                                 android:textStyle="bold" />
@@ -901,7 +1381,7 @@
                                 android:background="@drawable/bg_glass_pill"
                                 android:paddingHorizontal="10dp"
                                 android:paddingVertical="3dp"
-                                android:text="1.4 m/s (5.0 km/h)"
+                                tools:text="1.4 m/s (5.0 km/h)"
                                 android:textColor="@color/sky_deep"
                                 android:textSize="12sp"
                                 android:textStyle="bold" />
@@ -926,6 +1406,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="4dp"
+                            android:baselineAligned="false"
                             android:orientation="horizontal">
 
                             <com.google.android.material.chip.Chip
@@ -935,7 +1416,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_marginEnd="3dp"
                                 android:layout_weight="1"
-                                android:text="步行"
+                                android:text="@string/speed_walk"
                                 android:textAlignment="center"
                                 android:textColor="@color/sky_dark"
                                 android:textSize="12sp"
@@ -952,7 +1433,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_marginHorizontal="3dp"
                                 android:layout_weight="1"
-                                android:text="慢跑"
+                                android:text="@string/speed_run"
                                 android:textAlignment="center"
                                 android:textColor="@color/sky_dark"
                                 android:textSize="12sp"
@@ -969,7 +1450,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_marginHorizontal="3dp"
                                 android:layout_weight="1"
-                                android:text="骑行"
+                                android:text="@string/speed_cycle"
                                 android:textAlignment="center"
                                 android:textColor="@color/sky_dark"
                                 android:textSize="12sp"
@@ -986,7 +1467,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_marginStart="3dp"
                                 android:layout_weight="1"
-                                android:text="驾车"
+                                android:text="@string/speed_drive"
                                 android:textAlignment="center"
                                 android:textColor="@color/sky_dark"
                                 android:textSize="12sp"
@@ -1011,6 +1492,7 @@
                             android:id="@+id/toggleRouteMode"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
+                            android:minHeight="48dp"
                             android:layout_marginTop="6dp"
                             app:checkedButton="@id/btnModePingPong"
                             app:selectionRequired="true"
@@ -1021,6 +1503,7 @@
                                 style="@style/Widget.Material3.Button.OutlinedButton"
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
+                                android:minHeight="48dp"
                                 android:layout_weight="1"
                                 android:text="@string/route_loop_ping_pong"
                                 android:textColor="@color/sky_dark"
@@ -1032,6 +1515,7 @@
                                 style="@style/Widget.Material3.Button.OutlinedButton"
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
+                                android:minHeight="48dp"
                                 android:layout_weight="1"
                                 android:text="@string/route_loop_once"
                                 android:textColor="@color/sky_dark"
@@ -1043,6 +1527,7 @@
                                 style="@style/Widget.Material3.Button.OutlinedButton"
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
+                                android:minHeight="48dp"
                                 android:layout_weight="1"
                                 android:text="@string/route_loop_loop"
                                 android:textColor="@color/sky_dark"
@@ -1098,7 +1583,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="生效范围"
+                            android:text="@string/scope_title"
                             android:textColor="@color/text_bright"
                             android:textSize="15sp"
                             android:textStyle="bold" />
@@ -1117,6 +1602,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="4dp"
                             android:gravity="bottom"
+                            android:baselineAligned="false"
                             android:orientation="horizontal">
 
                             <LinearLayout
@@ -1136,7 +1622,7 @@
                                 <androidx.appcompat.widget.AppCompatButton
                                     android:id="@+id/btnSelectApps"
                                     android:layout_width="wrap_content"
-                                    android:layout_height="38dp"
+                                    android:layout_height="48dp"
                                     android:layout_marginTop="10dp"
                                     android:background="@drawable/bg_btn_primary_gradient"
                                     android:paddingHorizontal="18dp"
@@ -1172,7 +1658,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
-                            android:text="▸ 手动输入包名"
+                            android:text="@string/manual_show"
                             android:textColor="@color/sky_deep"
                             android:textSize="12sp"
                             android:textStyle="bold" />
@@ -1192,8 +1678,125 @@
                                 android:hint="@string/hint_target_packages"
                                 android:inputType="textMultiLine"
                                 android:minLines="2"
-                                android:textSize="12sp" />
+                                android:textSize="12sp"
+                                android:importantForAutofill="no" />
                         </com.google.android.material.textfield.TextInputLayout>
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:id="@+id/policyCard"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="12dp"
+                        android:background="@drawable/bg_glass_card"
+                        android:orientation="vertical"
+                        android:padding="16dp">
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/policies"
+                            android:textColor="@color/text_bright"
+                            android:textStyle="bold"
+                            android:textSize="16sp" />
+
+                        <TextView
+                            android:id="@+id/policyHelp"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/policy_help" android:textColor="@color/text_muted" />
+
+                        <LinearLayout
+                            android:id="@+id/policyRows"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:orientation="vertical" />
+
+                        <EditText
+                            android:id="@+id/policyPackage"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:hint="@string/policy_package" android:inputType="textNoSuggestions"
+                            android:importantForAutofill="no" />
+
+                        <RadioGroup
+                            android:id="@+id/policyOptions"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical">
+                        <RadioButton
+                            android:id="@+id/policyPoint"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/strategy_fixed" />
+
+                        <RadioButton
+                            android:id="@+id/policyOffset"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/strategy_fuzzy" />
+
+                        <RadioButton
+                            android:id="@+id/policyRoute"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/strategy_route" />
+
+                        <RadioButton
+                            android:id="@+id/policyPass"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/policy_real" />
+
+                        </RadioGroup>
+
+                        <EditText
+                            android:id="@+id/policyLat"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:hint="@string/policy_lat" android:inputType="numberDecimal|numberSigned"
+                            android:importantForAutofill="no" />
+
+                        <EditText
+                            android:id="@+id/policyLng"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:hint="@string/policy_lng" android:inputType="numberDecimal|numberSigned"
+                            android:importantForAutofill="no" />
+
+                        <EditText
+                            android:id="@+id/policyRadius"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:hint="@string/policy_radius_hint" android:inputType="number"
+                            android:importantForAutofill="no" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/policyAdd"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/policy_add" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/policyRemove"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/policy_remove" />
+
                     </LinearLayout>
 
                     <!-- 位置隐私与参数微调卡片 -->
@@ -1228,7 +1831,7 @@
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="阻止目标应用通过周边 Wi-Fi 扫描结果推算真实位置"
+                            android:text="@string/wifi_help"
                             android:textColor="@color/text_muted"
                             android:textSize="11sp" />
 
@@ -1245,7 +1848,7 @@
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="阻止目标应用通过基站信息推算真实位置（需勾选电话服务）"
+                            android:text="@string/cell_help"
                             android:textColor="@color/text_muted"
                             android:textSize="11sp" />
 
@@ -1262,7 +1865,7 @@
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="默认关闭；仅用于开发测试中还原硬件 GNSS 上报对象属性"
+                            android:text="@string/flags_help"
                             android:textColor="@color/text_muted"
                             android:textSize="11sp" />
                     </LinearLayout>
@@ -1281,7 +1884,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="定位微调"
+                            android:text="@string/tuning"
                             android:textColor="@color/text_bright"
                             android:textSize="15sp"
                             android:textStyle="bold" />
@@ -1290,7 +1893,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
-                            android:text="模拟真实 GPS 误差，一般保持默认即可"
+                            android:text="@string/tuning_help"
                             android:textColor="@color/text_muted"
                             android:textSize="11sp" />
 
@@ -1298,6 +1901,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="10dp"
+                            android:baselineAligned="false"
                             android:orientation="horizontal">
 
                             <com.google.android.material.textfield.TextInputLayout
@@ -1314,7 +1918,8 @@
                                     android:layout_height="wrap_content"
                                     android:inputType="numberDecimal"
                                     android:singleLine="true"
-                                    android:textSize="12sp" />
+                                    android:textSize="12sp"
+                                    android:importantForAutofill="no" />
                             </com.google.android.material.textfield.TextInputLayout>
 
                             <com.google.android.material.textfield.TextInputLayout
@@ -1331,7 +1936,8 @@
                                     android:layout_height="wrap_content"
                                     android:inputType="numberDecimal"
                                     android:singleLine="true"
-                                    android:textSize="12sp" />
+                                    android:textSize="12sp"
+                                    android:importantForAutofill="no" />
                             </com.google.android.material.textfield.TextInputLayout>
 
                             <com.google.android.material.textfield.TextInputLayout
@@ -1348,9 +1954,42 @@
                                     android:layout_height="wrap_content"
                                     android:inputType="numberDecimal"
                                     android:singleLine="true"
-                                    android:textSize="12sp" />
+                                    android:textSize="12sp"
+                                    android:importantForAutofill="no" />
                             </com.google.android.material.textfield.TextInputLayout>
                         </LinearLayout>
+                        <com.google.android.material.textfield.TextInputLayout
+                            style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:hint="@string/hint_altitude">
+
+                            <com.google.android.material.textfield.TextInputEditText
+                                android:id="@+id/etAltitude"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:inputType="numberDecimal|numberSigned"
+                                android:singleLine="true"
+                                android:importantForAutofill="no" />
+                        </com.google.android.material.textfield.TextInputLayout>
+
+                        <com.google.android.material.textfield.TextInputLayout
+                            style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:hint="@string/hint_interval">
+
+                            <com.google.android.material.textfield.TextInputEditText
+                                android:id="@+id/etPushInterval"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:inputType="number"
+                                android:singleLine="true"
+                                android:importantForAutofill="no" />
+                        </com.google.android.material.textfield.TextInputLayout>
+
                     </LinearLayout>
                 </LinearLayout>
             </androidx.core.widget.NestedScrollView>
@@ -1371,7 +2010,7 @@
             <androidx.appcompat.widget.AppCompatButton
                 android:id="@+id/btnSaveConfig"
                 android:layout_width="match_parent"
-                android:layout_height="46dp"
+                android:layout_height="48dp"
                 android:background="@drawable/bg_btn_primary_gradient"
                 android:elevation="2dp"
                 android:stateListAnimator="@null"
@@ -1404,7 +2043,7 @@
         android:layout_height="wrap_content"
         android:layout_gravity="bottom|end"
         android:layout_marginEnd="12dp"
-        android:layout_marginBottom="136dp"
+        android:layout_marginBottom="156dp"
         android:elevation="10dp"
         android:gravity="end"
         android:orientation="vertical">
@@ -1413,7 +2052,9 @@
         <TextView
             android:id="@+id/tvCompanionBubble"
             android:layout_width="wrap_content"
+            android:gravity="center_vertical"
             android:layout_height="wrap_content"
+            android:minHeight="48dp"
             android:layout_marginBottom="6dp"
             android:background="@drawable/bg_companion_bubble"
             android:clickable="true"
@@ -1422,7 +2063,7 @@
             android:maxWidth="240dp"
             android:paddingHorizontal="12dp"
             android:paddingVertical="7dp"
-            android:text="位置服务已就绪"
+            android:text="@string/tip_ready"
             android:textColor="@color/text_bright"
             android:textSize="12sp"
             android:textStyle="bold"
@@ -1443,4 +2084,4 @@
             android:src="@drawable/img_companion_badge" />
     </LinearLayout>
 
-</FrameLayout>
+</androidx.coordinatorlayout.widget.CoordinatorLayout>

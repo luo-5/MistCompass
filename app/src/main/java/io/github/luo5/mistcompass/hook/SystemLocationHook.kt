@@ -15,7 +15,7 @@ class SystemLocationHook : IXposedHookLoadPackage {
     override fun handleLoadPackage(lpparam: XC_LoadPackage.LoadPackageParam?) {
         if (lpparam == null) return
 
-        SafeReflection.safeRun("SystemLocationHook:${lpparam.packageName}") {
+        SafeReflection.safeRun("SystemLocationHook") {
             when {
                 lpparam.packageName == "android" && lpparam.processName == "android" -> {
                     SafeReflection.logInfo("Initializing system_server location & Wi-Fi hooks...")
@@ -24,7 +24,7 @@ class SystemLocationHook : IXposedHookLoadPackage {
                     WifiHooker.hook(lpparam.classLoader)
                 }
 
-                lpparam.packageName == "com.android.phone" -> {
+                lpparam.packageName == "com.android.phone" && lpparam.processName == "com.android.phone" -> {
                     SafeReflection.logInfo("Initializing com.android.phone cell info hooks...")
                     CellHooker.hook(lpparam.classLoader)
                 }

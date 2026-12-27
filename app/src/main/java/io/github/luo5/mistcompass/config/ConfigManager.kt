@@ -6,11 +6,11 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.os.SystemClock
 import io.github.luo5.mistcompass.util.CoordinateConverter
+import io.github.luo5.mistcompass.util.PolylineRouteEngine
 import io.github.luo5.mistcompass.util.LatLng
 import io.github.luo5.mistcompass.util.RouteLoopMode
 import io.github.luo5.mistcompass.util.SafeReflection
 import de.robv.android.xposed.XSharedPreferences
-import java.io.File
 
 /**
  * 跨进程配置管理模块。
@@ -20,6 +20,8 @@ import java.io.File
 object ConfigManager {
 
     const val MODULE_PACKAGE_NAME = "io.github.luo5.mistcompass"
+    const val ACTION_CHECK = "$MODULE_PACKAGE_NAME.action.CHECK_STATUS"
+    const val PROBE_ACTIVE = 1
     const val PREFS_NAME = "mistcompass_location_config"
 
     // 默认坐标：北京天安门（GCJ-02）
@@ -44,10 +46,15 @@ object ConfigManager {
     private const val KEY_ACCURACY_MIN = "accuracy_min"
     private const val KEY_ACCURACY_MAX = "accuracy_max"
     private const val KEY_JITTER_METERS = "jitter_meters"
+    private const val KEY_INTERVAL = "push_interval_ms"
     private const val KEY_ALTITUDE_METERS = "altitude_meters"
     private const val KEY_BLOCK_WIFI_SCAN = "block_wifi_scan"
     private const val KEY_BLOCK_CELL_INFO = "block_cell_info"
     private const val KEY_STRIP_MOCK_FLAGS = "strip_mock_flags"
+    private const val KEY_STOP_MINUTES = "stop_minutes"
+    private const val KEY_STOP_AT_WALL = "stop_at_wall"
+    private const val KEY_STOP_AT_ELAPSED = "stop_at_elapsed"
+    private const val KEY_STOP_AFTER_ROUTE = "stop_after_route"
     private const val KEY_ROUTE_ENABLED = "route_enabled"
     private const val KEY_ROUTE_START_INPUT_LAT = "route_start_input_lat"
     private const val KEY_ROUTE_START_INPUT_LNG = "route_start_input_lng"
@@ -78,6 +85,43 @@ object ConfigManager {
         WGS84
     }
 
+    fun cleanRadius(value: Long) = when (value) {
+        500L, 1000L, 3000L, 5000L -> value
+        else -> 1000L
+    }
+
+    private fun cleanMode(mode: String, work: WorkMode) =
+        if (work == WorkMode.LSPOSED && mode in setOf("CIRCLE_ANCHOR", "GRID_QUANTIZE")) mode else ""
+
+    private data class RouteEngineKey(
+        val routePath: String,
+        val startLat: Double,
+        val startLng: Double,
+        val endLat: Double,
+        val endLng: Double
+    )
+
+    @Volatile
+    private var cachedRouteEngine: Pair<RouteEngineKey, PolylineRouteEngine>? = null
+
+    private fun resolveRouteEngine(
+        routePath: String,
+        startLat: Double,
+        startLng: Double,
+        endLat: Double,
+        endLng: Double
+    ): PolylineRouteEngine {
+        val key = RouteEngineKey(routePath, startLat, startLng, endLat, endLng)
+        cachedRouteEngine?.let { (cachedKey, engine) ->
+            if (cachedKey == key) return engine
+        }
+        val created = PolylineRouteEngine(PolylineRouteEngine.decode(routePath).ifEmpty {
+            listOf(LatLng(startLat, startLng), LatLng(endLat, endLng))
+        })
+        cachedRouteEngine = key to created
+        return created
+    }
+
     data class MockConfig(
         val workMode: WorkMode = WorkMode.STANDALONE,
         val enabled: Boolean = false,
@@ -92,9 +136,14 @@ object ConfigManager {
         val accuracyMaxMeters: Float = 15.0f,
         val jitterMeters: Double = 2.5,
         val altitudeMeters: Double = 45.0,
+        val pushIntervalMs: Long = 1000L,
         val blockWifiScan: Boolean = true,
         val blockCellInfo: Boolean = true,
         val stripMockFlags: Boolean = false,
+        val stopMinutes: Long = 0L,
+        val stopAtWall: Long = 0L,
+        val stopAtElapsed: Long = 0L,
+        val stopAfterRoute: Boolean = false,
         val routeEnabled: Boolean = false,
         val routeStartInputLat: Double = DEFAULT_ROUTE_START_LAT,
         val routeStartInputLng: Double = DEFAULT_ROUTE_START_LNG,
@@ -108,25 +157,48 @@ object ConfigManager {
         val routeLoopMode: RouteLoopMode = RouteLoopMode.PING_PONG,
         val routeStartTimeMs: Long = 0L,
         val routeStartElapsedMs: Long = 0L,
+        val routePath: String = "",
+        val routePaused: Boolean = false,
+        val routeRate: Float = 1f,
+        val routeOffsetMs: Long = 0L,
+        val fuzzyMode: String = "",
+        val fuzzyRadius: Long = 1000L,
+        val fuzzySalt: Long = 0L,
+        val appPolicies: String = "",
+        val joystickSpeed: Float = 0f,
+        val joystickBearing: Float = 0f,
+        val joystickElapsed: Long = 0L,
         val updatedAt: Long = 0L,
         val configVersion: Long = 0L
     ) {
+        val policies by lazy { AppPolicyResolver.decode(appPolicies) }
+        fun usesRoute() = routeEnabled || (workMode == WorkMode.LSPOSED &&
+            policies.values.any { it.kind == AppPolicyResolver.Kind.ROUTE })
+
+        val routeEngine by lazy {
+            resolveRouteEngine(routePath, routeStartWgsLat, routeStartWgsLng, routeEndWgsLat, routeEndWgsLng)
+        }
+
         fun isCoordinateReady(): Boolean {
             return CoordinateConverter.isValidCoordinate(wgs84Lat, wgs84Lng)
         }
 
         fun isRouteReady(): Boolean {
-            return routeEnabled &&
-                routeStartTimeMs > 0L &&
+            return routeEnabled && hasValidRoute()
+        }
+
+        fun hasValidRoute(): Boolean {
+            return routeStartTimeMs > 0L &&
                 CoordinateConverter.isValidCoordinate(routeStartWgsLat, routeStartWgsLng) &&
                 CoordinateConverter.isValidCoordinate(routeEndWgsLat, routeEndWgsLng)
         }
     }
 
     fun parseTargetPackages(raw: String): Set<String> {
+        if (raw.length > MAX_TARGET_PACKAGES * 256) return emptySet()
         return raw.split(',', ';', '\n', '\r', ' ', '\t')
             .map { it.trim() }
-            .filter { it.isNotEmpty() && PACKAGE_NAME_REGEX.matches(it) }
+            .filter { it.length in 1..255 && PACKAGE_NAME_REGEX.matches(it) }
             .distinct()
             .take(MAX_TARGET_PACKAGES)
             .toSet()
@@ -181,11 +253,26 @@ object ConfigManager {
         val (allowedPackages, _) = RestrictedPackages.filterAllowed(
             config.targetPackages
                 .map { it.trim() }
-                .filter { PACKAGE_NAME_REGEX.matches(it) }
+                .filter { it.length <= 255 && it != MODULE_PACKAGE_NAME && PACKAGE_NAME_REGEX.matches(it) }
                 .take(MAX_TARGET_PACKAGES)
                 .toSet()
         )
         return config.copy(
+            stopMinutes = config.stopMinutes.coerceIn(0L, AutoStop.MAX_MINUTES),
+            stopAtElapsed = if (config.enabled && config.stopMinutes > 0) config.stopAtElapsed.coerceAtLeast(0) else 0,
+            stopAtWall = if (config.enabled && config.stopMinutes > 0) config.stopAtWall.coerceAtLeast(0) else 0,
+            routePath = Playback.clean(config.routePath),
+            routePaused = config.routePaused,
+            routeRate = Playback.rate(config.routeRate),
+            routeOffsetMs = config.routeOffsetMs.coerceIn(0L, Playback.MAX_OFFSET),
+            routeEnabled = config.routeEnabled && cleanMode(config.fuzzyMode, config.workMode).isEmpty(),
+            fuzzyMode = cleanMode(config.fuzzyMode, config.workMode),
+            fuzzyRadius = cleanRadius(config.fuzzyRadius),
+            fuzzySalt = config.fuzzySalt.coerceAtLeast(0L),
+            appPolicies = AppPolicyResolver.encode(AppPolicyResolver.decode(config.appPolicies)),
+            joystickSpeed = config.joystickSpeed.takeIf { it.isFinite() && it in 0f..100f } ?: 0f,
+            joystickBearing = config.joystickBearing.takeIf { it.isFinite() && it >= 0f && it < 360f } ?: 0f,
+            joystickElapsed = config.joystickElapsed.coerceAtLeast(0L),
             targetPackages = allowedPackages,
             inputLat = inputLat,
             inputLng = inputLng,
@@ -195,6 +282,7 @@ object ConfigManager {
             accuracyMaxMeters = accMax,
             jitterMeters = jitter,
             altitudeMeters = altitude,
+            pushIntervalMs = config.pushIntervalMs.coerceIn(500L, 5000L),
             routeStartInputLat = startLat,
             routeStartInputLng = startLng,
             routeEndInputLat = endLat,
@@ -229,94 +317,108 @@ object ConfigManager {
             return getWorldReadablePrefs(context) != null
         }
 
-        fun loadPrivate(context: Context): MockConfig {
-            val privatePrefs = context.getSharedPreferences(PRIVATE_PREFS_NAME, Context.MODE_PRIVATE)
-            return readFromSharedPreferences(privatePrefs)
-        }
+        private val snapshot = ConfigSnapshot()
+
+        fun privateVersion(context: Context) = loadPrivate(context).configVersion
+
+        fun loadPrivate(context: Context): MockConfig = snapshot.current() ?: load(context)
 
         fun load(context: Context): MockConfig {
-            val privatePrefs = context.getSharedPreferences(PRIVATE_PREFS_NAME, Context.MODE_PRIVATE)
-            val privateCfg = readFromSharedPreferences(privatePrefs)
-            val worldPrefs = getWorldReadablePrefs(context)
-            if (worldPrefs != null) {
-                val worldCfg = readFromSharedPreferences(worldPrefs)
-                val preferWorld = if (worldCfg.configVersion != privateCfg.configVersion) {
-                    worldCfg.configVersion > privateCfg.configVersion
-                } else {
-                    worldCfg.updatedAt > privateCfg.updatedAt
-                }
-                if (preferWorld && worldCfg.workMode == WorkMode.LSPOSED) {
-                    return worldCfg
-                }
+            snapshot.current()?.let { return it }
+            return synchronized(this) {
+                snapshot.current()?.let { return it }
+                val local = readFromSharedPreferences(context.getSharedPreferences(PRIVATE_PREFS_NAME, Context.MODE_PRIVATE))
+                val world = getWorldReadablePrefs(context)
+                val recovered = if (world != null && safeGetLong(world, KEY_CONFIG_VERSION, 0L) >= local.configVersion) {
+                    snapshot.recover(local, readFromSharedPreferences(world))
+                } else local
+                snapshot.publish(recovered)
+                recovered
             }
-            return privateCfg
         }
 
+        @Synchronized
+        fun saveIfCurrent(context: Context, expected: Long, next: MockConfig): Boolean {
+            load(context)
+            if (!snapshot.accepts(expected, next.enabled, RecordingGuard.active)) return false
+            return save(context, next)
+        }
+
+        @Synchronized
         fun save(context: Context, rawConfig: MockConfig): Boolean {
+            if (rawConfig.enabled && RecordingGuard.active) return false
             val privatePrefs = context.getSharedPreferences(PRIVATE_PREFS_NAME, Context.MODE_PRIVATE)
             val worldPrefs = getWorldReadablePrefs(context)
+            val previous = load(context)
             val prevVersion = maxOf(
-                safeGetLong(privatePrefs, KEY_CONFIG_VERSION, 0L),
+                previous.configVersion, 0L,
                 if (worldPrefs != null) safeGetLong(worldPrefs, KEY_CONFIG_VERSION, 0L) else 0L
             )
+            // A session owns its salt. Never restore it from a document or draft.
+            if (prevVersion == Long.MAX_VALUE) return false
+            val sessionSalt = when {
+                !rawConfig.enabled || rawConfig.workMode != WorkMode.LSPOSED -> 0L
+                previous.enabled && previous.fuzzySalt > 0L &&
+                    !AutoStop.expired(previous, System.currentTimeMillis(), SystemClock.elapsedRealtime()) -> previous.fuzzySalt
+                else -> kotlin.random.Random.nextLong(1L, Long.MAX_VALUE)
+            }
             val normalized = normalizeConfig(rawConfig).copy(
+                fuzzySalt = sessionSalt,
                 updatedAt = System.currentTimeMillis(),
                 configVersion = prevVersion + 1L
             )
 
-            // LSPosed mode: validate & commit worldPrefs FIRST so a failed save never mutates privatePrefs.
-            if (normalized.workMode == WorkMode.LSPOSED) {
-                if (worldPrefs == null) {
-                    return false
-                }
-                val payload = if (normalized.enabled) {
-                    normalized
-                } else {
-                    redactedDisabledConfig(normalized.updatedAt, normalized.configVersion)
-                }
-                val worldOk = writeToSharedPreferences(worldPrefs, payload)
-                if (!worldOk) {
-                    return false
-                }
-                return writeToSharedPreferences(privatePrefs, normalized)
+            // The cross-process commit is the publication barrier. Scrub before switching
+            // modes, and never report success if the framework file could not be updated.
+            val enhanced = normalized.workMode == WorkMode.LSPOSED
+            if (enhanced && worldPrefs == null) return false
+            if (worldPrefs != null) {
+                val written = if (enhanced && normalized.enabled) {
+                    writeToSharedPreferences(worldPrefs, normalized)
+                } else sanitizeDisabledWorldConfig(worldPrefs, normalized)
+                if (!written) return false
             }
-
-            // Standalone mode: write full config only to privatePrefs; redact worldPrefs to minimal disabled marker.
-            val privateOk = writeToSharedPreferences(privatePrefs, normalized)
-            if (privateOk && worldPrefs != null) {
-                writeToSharedPreferences(
-                    worldPrefs,
-                    redactedDisabledConfig(normalized.updatedAt, normalized.configVersion)
-                )
+            if (!writeToSharedPreferences(privatePrefs, normalized)) {
+                // An unacknowledged save must not leave a new simulation running.
+                if (worldPrefs != null) sanitizeDisabledWorldConfig(worldPrefs, normalized)
+                snapshot.publish(normalized.copy(enabled = false))
+                io.github.luo5.mistcompass.service.RuntimeChanges.notifyUi()
+                return false
             }
-            return privateOk
+            snapshot.publish(normalized)
+            io.github.luo5.mistcompass.service.RuntimeChanges.notifyUi()
+            return true
         }
 
-        private fun redactedDisabledConfig(updatedAt: Long, version: Long): MockConfig {
-            return MockConfig(
-                workMode = WorkMode.STANDALONE,
-                enabled = false,
-                globalMode = false,
-                targetPackages = emptySet(),
-                inputLat = 0.0,
-                inputLng = 0.0,
-                wgs84Lat = 0.0,
-                wgs84Lng = 0.0,
-                routeEnabled = false,
-                routeStartInputLat = 0.0,
-                routeStartInputLng = 0.0,
-                routeEndInputLat = 0.0,
-                routeEndInputLng = 0.0,
-                routeStartWgsLat = 0.0,
-                routeStartWgsLng = 0.0,
-                routeEndWgsLat = 0.0,
-                routeEndWgsLng = 0.0,
-                routeStartTimeMs = 0L,
-                routeStartElapsedMs = 0L,
-                updatedAt = updatedAt,
-                configVersion = version
-            )
+        @Synchronized
+        fun stopStandalone(context: Context, expected: MockConfig): Boolean {
+            val current = loadPrivate(context)
+            if (current.configVersion != expected.configVersion || current.workMode != WorkMode.STANDALONE) return false
+            if (runCatching { save(context, current.copy(enabled = false)) }.getOrDefault(false)) return true
+            // A disk failure must not keep providers attached. The next cold start
+            // also checks the deadline and permissions before delivering a sample.
+            if (!snapshot.stopLocally(expected.configVersion) && loadPrivate(context).enabled) return false
+            io.github.luo5.mistcompass.service.RuntimeChanges.notifyUi()
+            return true
         }
+
+        @Synchronized
+        fun expire(context: Context, expected: MockConfig): Boolean {
+            val current = load(context)
+            if (current.configVersion != expected.configVersion ||
+                !AutoStop.expired(current, System.currentTimeMillis(), SystemClock.elapsedRealtime())
+            ) return false
+            return if (current.workMode == WorkMode.STANDALONE) stopStandalone(context, current)
+            else save(context, current.copy(enabled = false))
+        }
+
+        internal fun sanitizeDisabledWorldConfig(prefs: SharedPreferences, c: MockConfig): Boolean =
+            prefs.edit().clear()
+                .putString(KEY_WORK_MODE, WorkMode.STANDALONE.name)
+                .putBoolean(KEY_ENABLED, false)
+                .putLong(KEY_UPDATED_AT, c.updatedAt)
+                .putLong(KEY_CONFIG_VERSION, c.configVersion)
+                .commit()
 
         private fun writeToSharedPreferences(prefs: SharedPreferences, normalized: MockConfig): Boolean {
             return prefs.edit()
@@ -332,10 +434,15 @@ object ConfigManager {
                 .putFloat(KEY_ACCURACY_MIN, normalized.accuracyMinMeters)
                 .putFloat(KEY_ACCURACY_MAX, normalized.accuracyMaxMeters)
                 .putString(KEY_JITTER_METERS, normalized.jitterMeters.toString())
+                .putLong(KEY_INTERVAL, normalized.pushIntervalMs)
                 .putString(KEY_ALTITUDE_METERS, normalized.altitudeMeters.toString())
                 .putBoolean(KEY_BLOCK_WIFI_SCAN, normalized.blockWifiScan)
                 .putBoolean(KEY_BLOCK_CELL_INFO, normalized.blockCellInfo)
                 .putBoolean(KEY_STRIP_MOCK_FLAGS, normalized.stripMockFlags)
+                .putLong(KEY_STOP_MINUTES, normalized.stopMinutes)
+                .putLong(KEY_STOP_AT_WALL, normalized.stopAtWall)
+                .putLong(KEY_STOP_AT_ELAPSED, normalized.stopAtElapsed)
+                .putBoolean(KEY_STOP_AFTER_ROUTE, normalized.stopAfterRoute)
                 .putBoolean(KEY_ROUTE_ENABLED, normalized.routeEnabled)
                 .putString(KEY_ROUTE_START_INPUT_LAT, normalized.routeStartInputLat.toString())
                 .putString(KEY_ROUTE_START_INPUT_LNG, normalized.routeStartInputLng.toString())
@@ -349,6 +456,17 @@ object ConfigManager {
                 .putString(KEY_ROUTE_LOOP_MODE, normalized.routeLoopMode.name)
                 .putLong(KEY_ROUTE_START_TIME_MS, normalized.routeStartTimeMs)
                 .putLong(KEY_ROUTE_START_ELAPSED_MS, normalized.routeStartElapsedMs)
+                .putString("route_path", normalized.routePath)
+                .putBoolean("route_paused", normalized.routePaused)
+                .putFloat("route_rate", normalized.routeRate)
+                .putLong("route_offset_ms", normalized.routeOffsetMs)
+                .putString("fuzzy_mode", normalized.fuzzyMode)
+                .putLong("fuzzy_radius", normalized.fuzzyRadius)
+                .putLong("fuzzy_salt", normalized.fuzzySalt)
+                .putString("app_policies", normalized.appPolicies)
+                .putFloat("joystick_speed", normalized.joystickSpeed)
+                .putFloat("joystick_bearing", normalized.joystickBearing)
+                .putLong("joystick_elapsed", normalized.joystickElapsed)
                 .putLong(KEY_UPDATED_AT, normalized.updatedAt)
                 .putLong(KEY_CONFIG_VERSION, normalized.configVersion)
                 .commit()
@@ -367,8 +485,7 @@ object ConfigManager {
         @Volatile
         private var xPrefs: XSharedPreferences? = null
 
-        @Volatile
-        private var cachedConfig: MockConfig = MockConfig()
+        private val cache = HookSnapshot()
 
         @Volatile
         private var lastCheckElapsedMs: Long = 0L
@@ -377,11 +494,23 @@ object ConfigManager {
         private var lastInitAttemptMs: Long = 0L
 
         @Volatile
+        private var unreadableSinceMs: Long = 0L
+
+        @Volatile
         private var loggedMissingPrefs: Boolean = false
+
+        private const val UNREADABLE_GRACE_MS = 3_000L
+        private const val TRANSIENT_RETRY_MS = 250L
+
+        fun readableVersion(): Long? {
+            val prefs = XSharedPreferences(MODULE_PACKAGE_NAME, PREFS_NAME)
+            if (!prefs.file.canRead()) return null
+            return safeGetLong(prefs, KEY_CONFIG_VERSION, 0L).takeIf { it > 0L }
+        }
 
         fun getConfig(): MockConfig {
             val now = SystemClock.elapsedRealtime()
-            val prefs = ensurePrefs(now) ?: return cachedConfig
+            val prefs = ensurePrefs(now) ?: return effectiveConfig()
 
             if (now - lastCheckElapsedMs >= RELOAD_INTERVAL_MS) {
                 synchronized(this) {
@@ -389,18 +518,44 @@ object ConfigManager {
                     if (nowLocked - lastCheckElapsedMs >= RELOAD_INTERVAL_MS) {
                         lastCheckElapsedMs = nowLocked
                         try {
-                            if (prefs.hasFileChanged()) {
-                                prefs.reload()
-                                cachedConfig = readFromSharedPreferences(prefs)
+                            if (xPrefs !== prefs) return effectiveConfig()
+                            if (!prefs.file.canRead()) {
+                                // AOSP SharedPreferences.commit() briefly renames to .bak and creates 0660 before chmod.
+                                // Keep the last valid snapshot across transient write windows to avoid real-location leaks.
+                                if (unreadableSinceMs == 0L) {
+                                    unreadableSinceMs = nowLocked
+                                }
+                                if (nowLocked - unreadableSinceMs >= UNREADABLE_GRACE_MS) {
+                                    invalidate(nowLocked)
+                                } else {
+                                    lastCheckElapsedMs = nowLocked - RELOAD_INTERVAL_MS + TRANSIENT_RETRY_MS
+                                }
+                            } else {
+                                unreadableSinceMs = 0L
+                                if (prefs.hasFileChanged()) {
+                                    prefs.reload()
+                                    cache.publish(readFromSharedPreferences(prefs))
+                                }
                             }
                         } catch (t: Throwable) {
+                            invalidate(nowLocked)
                             SafeReflection.logError("HookConfigStore reload failed", t)
                         }
                     }
                 }
             }
-            return cachedConfig
+            return effectiveConfig()
         }
+
+        private fun invalidate(now: Long) {
+            cache.clear()
+            unreadableSinceMs = 0L
+            lastInitAttemptMs = now
+            xPrefs = null
+        }
+
+        private fun effectiveConfig() =
+            cache.effective(System.currentTimeMillis(), SystemClock.elapsedRealtime())
 
         private fun ensurePrefs(now: Long): XSharedPreferences? {
             xPrefs?.let { return it }
@@ -416,11 +571,7 @@ object ConfigManager {
                 lastInitAttemptMs = nowLocked
                 return try {
                     val prefs = XSharedPreferences(MODULE_PACKAGE_NAME, PREFS_NAME)
-                    val readable = try {
-                        prefs.file.canRead()
-                    } catch (_: Throwable) {
-                        true
-                    }
+                    val readable = prefs.file.canRead()
                     if (!readable) {
                         if (!loggedMissingPrefs) {
                             loggedMissingPrefs = true
@@ -431,7 +582,7 @@ object ConfigManager {
                         return null
                     }
                     prefs.reload()
-                    cachedConfig = readFromSharedPreferences(prefs)
+                    cache.publish(readFromSharedPreferences(prefs))
                     lastCheckElapsedMs = nowLocked
                     xPrefs = prefs
                     prefs
@@ -579,10 +730,15 @@ object ConfigManager {
             accuracyMaxMeters = accMax,
             jitterMeters = jitter,
             altitudeMeters = altitude,
+            pushIntervalMs = safeGetLong(prefs, KEY_INTERVAL, 1000L).coerceIn(500L, 5000L),
             blockWifiScan = safeGetBoolean(prefs, KEY_BLOCK_WIFI_SCAN, true),
             blockCellInfo = safeGetBoolean(prefs, KEY_BLOCK_CELL_INFO, true),
             stripMockFlags = safeGetBoolean(prefs, KEY_STRIP_MOCK_FLAGS, false),
-            routeEnabled = routeEnabled,
+            stopMinutes = safeGetLong(prefs, KEY_STOP_MINUTES, 0L).coerceIn(0L, AutoStop.MAX_MINUTES),
+            stopAtWall = safeGetLong(prefs, KEY_STOP_AT_WALL, 0L).coerceAtLeast(0L),
+            stopAtElapsed = safeGetLong(prefs, KEY_STOP_AT_ELAPSED, 0L).coerceAtLeast(0L),
+            stopAfterRoute = safeGetBoolean(prefs, KEY_STOP_AFTER_ROUTE, false),
+            routeEnabled = routeEnabled && cleanMode(safeGetString(prefs, "fuzzy_mode").orEmpty(), workMode).isEmpty(),
             routeStartInputLat = routeStartInputLat,
             routeStartInputLng = routeStartInputLng,
             routeEndInputLat = routeEndInputLat,
@@ -595,6 +751,17 @@ object ConfigManager {
             routeLoopMode = routeLoopMode,
             routeStartTimeMs = routeStartTimeMs,
             routeStartElapsedMs = routeStartElapsedMs,
+            routePath = Playback.clean(safeGetString(prefs, "route_path", "").orEmpty()),
+            routePaused = safeGetBoolean(prefs, "route_paused", false),
+            routeRate = Playback.rate(safeGetFloat(prefs, "route_rate", 1f)),
+            routeOffsetMs = safeGetLong(prefs, "route_offset_ms", 0L).coerceIn(0L, Playback.MAX_OFFSET),
+            fuzzyMode = cleanMode(safeGetString(prefs, "fuzzy_mode", "").orEmpty(), workMode),
+            fuzzyRadius = cleanRadius(safeGetLong(prefs, "fuzzy_radius", 1000L)),
+            fuzzySalt = safeGetLong(prefs, "fuzzy_salt", 0L).coerceAtLeast(0L),
+            appPolicies = AppPolicyResolver.encode(AppPolicyResolver.decode(safeGetString(prefs, "app_policies", "").orEmpty())),
+            joystickSpeed = safeGetFloat(prefs, "joystick_speed", 0f).takeIf { it.isFinite() && it in 0f..100f } ?: 0f,
+            joystickBearing = safeGetFloat(prefs, "joystick_bearing", 0f).takeIf { it.isFinite() && it >= 0f && it < 360f } ?: 0f,
+            joystickElapsed = safeGetLong(prefs, "joystick_elapsed", 0L).coerceAtLeast(0L),
             updatedAt = safeGetLong(prefs, KEY_UPDATED_AT, 0L),
             configVersion = safeGetLong(prefs, KEY_CONFIG_VERSION, 0L)
         )

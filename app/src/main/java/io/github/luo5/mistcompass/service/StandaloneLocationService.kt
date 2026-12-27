@@ -15,11 +15,17 @@ import android.location.LocationManager
 import android.location.provider.ProviderProperties
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.IBinder
 import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import io.github.luo5.mistcompass.R
+import io.github.luo5.mistcompass.config.ConfigManager.AppConfigStore
+import io.github.luo5.mistcompass.config.Playback
+import io.github.luo5.mistcompass.config.AutoStop
+import io.github.luo5.mistcompass.config.RecentLocationStore
 import io.github.luo5.mistcompass.config.ConfigManager
 import io.github.luo5.mistcompass.config.ConfigManager.MockConfig
 import io.github.luo5.mistcompass.ui.MainActivity
@@ -29,7 +35,6 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * 独立模式前台定位服务（免 LSPosed、免重启）：
@@ -38,9 +43,24 @@ import java.util.concurrent.atomic.AtomicInteger
  */
 class StandaloneLocationService : Service() {
 
-    private var scheduler: ScheduledExecutorService? = null
+    private val localized: Context
+        get() = androidx.core.content.ContextCompat.getContextForLanguage(this)
+
+    private var scheduledIntervalMs = 0L
+    @Volatile private var scheduler: ScheduledExecutorService? = null
     private val activeProviders = CopyOnWriteArrayList<String>()
-    private val tickCounter = AtomicInteger(0)
+    private val main = Handler(Looper.getMainLooper())
+    @Volatile private var lastNoticeMs = 0L
+    @Volatile private var lastNotifiedVersion = -1L
+    private var session = 0L
+
+    private fun stopRunningEngine() {
+        isRunning = false
+        val exec = scheduler
+        scheduler = null
+        exec?.shutdownNow()
+        cleanupTestProviders()
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -60,7 +80,7 @@ class StandaloneLocationService : Service() {
     private fun buildPlaceholderStopNotification(): Notification {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_nav_location)
-            .setContentTitle("晨雾罗盘 · 正在停止服务")
+            .setContentTitle(localized.getString(R.string.notification_stopping))
             .setSilent(true)
             .setOnlyAlertOnce(true)
             .build()
@@ -68,25 +88,56 @@ class StandaloneLocationService : Service() {
 
     private fun stopForegroundAndSelf() {
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                stopForeground(STOP_FOREGROUND_REMOVE)
-            } else {
-                @Suppress("DEPRECATION")
-                stopForeground(true)
-            }
+            stopForeground(STOP_FOREGROUND_REMOVE)
         } catch (_: Throwable) {
         }
         stopSelf()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) {
-            startForegroundSafely(buildPlaceholderStopNotification())
-            val cfg = ConfigManager.AppConfigStore.load(this)
-            if (cfg.enabled) {
-                ConfigManager.AppConfigStore.save(this, cfg.copy(enabled = false))
+        return try {
+            handleStart(intent)
+        } catch (_: RuntimeException) {
+            // Channel creation, notification delivery and provider setup can be denied by a ROM.
+            val saved = AppConfigStore.loadPrivate(this)
+            if (saved.workMode == ConfigManager.WorkMode.STANDALONE && saved.enabled) {
+                AppConfigStore.stopStandalone(this, saved)
             }
             isRunning = false
+            stopForegroundAndSelf()
+            START_NOT_STICKY
+        }
+    }
+
+    private fun handleStart(intent: Intent?): Int {
+        val action = intent?.action
+        if (action == ACTION_TOGGLE_PAUSE || action == ACTION_STOP) {
+            val saved = AppConfigStore.load(this)
+            val current = StandaloneActions.current(saved, isRunning, session, intent.getLongExtra(EXTRA_SESSION, 0L))
+            if (!current) {
+                // A notification belonging to a previous service instance is never a start request.
+                if (!isRunning) stopSelf()
+                return if (isRunning) START_STICKY else START_NOT_STICKY
+            }
+            if (expired(saved)) {
+                stopExpired(saved)
+                return START_NOT_STICKY
+            }
+            if (action == ACTION_TOGGLE_PAUSE) {
+                if (saved.isRouteReady()) {
+                    val next = Playback.change(saved, System.currentTimeMillis(), SystemClock.elapsedRealtime(),
+                        paused = !saved.routePaused)
+                    if (AppConfigStore.saveIfCurrent(this, saved.configVersion, next)) {
+                        startForegroundSafely(buildNotification(next, null))
+                        notifyStateChanged(running = true, enabled = true)
+                    }
+                }
+                return START_STICKY
+            }
+            if (!AppConfigStore.stopStandalone(this, saved)) {
+                return START_STICKY
+            }
+            stopRunningEngine()
             notifyStateChanged(running = false, enabled = false)
             stopForegroundAndSelf()
             return START_NOT_STICKY
@@ -95,13 +146,21 @@ class StandaloneLocationService : Service() {
         val config = ConfigManager.AppConfigStore.load(this)
         if (!config.enabled || config.workMode != ConfigManager.WorkMode.STANDALONE || !config.isCoordinateReady()) {
             startForegroundSafely(buildPlaceholderStopNotification())
-            isRunning = false
+            stopRunningEngine()
             notifyStateChanged(running = false, enabled = config.enabled)
             stopForegroundAndSelf()
             return START_NOT_STICKY
         }
 
+        if (expired(config)) {
+            startForegroundSafely(buildPlaceholderStopNotification())
+            stopExpired(config, forceStopIfStale = true)
+            return START_NOT_STICKY
+        }
+
+        if (!isRunning) session = SystemClock.elapsedRealtimeNanos().coerceAtLeast(1L)
         startForegroundSafely(buildNotification(config, null))
+        lastNotifiedVersion = config.configVersion
 
         // 若已在运行且 TestProvider 正常，则直接热刷新配置，避免断流间隙
         if (activeProviders.isEmpty()) {
@@ -109,16 +168,19 @@ class StandaloneLocationService : Service() {
         }
         if (activeProviders.isEmpty()) {
             // 未具备模拟位置权限或系统拒绝注册 TestProvider，优雅退出并回滚开关状态
-            ConfigManager.AppConfigStore.save(this, config.copy(enabled = false))
+            AppConfigStore.stopStandalone(this, config)
             isRunning = false
             notifyStateChanged(running = false, enabled = false, permissionFailed = true)
             stopForegroundAndSelf()
             return START_NOT_STICKY
         }
 
+        RecentLocationStore.record(this, config)
         isRunning = true
+        RuntimeChanges.notifyUi()
         notifyStateChanged(running = true, enabled = true)
-        if (scheduler == null || scheduler?.isShutdown == true) {
+        if (scheduler == null || scheduler?.isShutdown == true || scheduledIntervalMs != config.pushIntervalMs) {
+            scheduledIntervalMs = config.pushIntervalMs
             startPushLoop()
         }
         return START_STICKY
@@ -126,16 +188,13 @@ class StandaloneLocationService : Service() {
 
     override fun onDestroy() {
         val wasRunning = isRunning
-        isRunning = false
+        main.removeCallbacksAndMessages(null)
         val exec = scheduler
         scheduler = null
         exec?.shutdownNow()
-        try {
-            exec?.awaitTermination(300, TimeUnit.MILLISECONDS)
-        } catch (_: InterruptedException) {
-            Thread.currentThread().interrupt()
-        }
         cleanupTestProviders()
+        isRunning = false
+        RuntimeChanges.notifyUi()
         (getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)?.cancel(NOTIFICATION_ID)
         if (wasRunning) {
             val cfg = ConfigManager.AppConfigStore.load(this)
@@ -166,7 +225,8 @@ class StandaloneLocationService : Service() {
                         .build()
                     lm.addTestProvider(provider, props)
                 } else {
-                    @Suppress("DEPRECATION")
+                    // API 29–30 Criteria values are the same inlined constants (1 and 1).
+                    @Suppress("DEPRECATION", "InlinedApi")
                     lm.addTestProvider(
                         provider,
                         false,
@@ -176,14 +236,20 @@ class StandaloneLocationService : Service() {
                         true,
                         true,
                         true,
-                        POWER_LOW_LEGACY,
-                        ACCURACY_FINE_LEGACY
+                        ProviderProperties.POWER_USAGE_LOW,
+                        ProviderProperties.ACCURACY_FINE
                     )
                 }
-                lm.setTestProviderEnabled(provider, true)
-                activeProviders.add(provider)
+                providersAttached = true
+                if (StandaloneActions.enableProvider(
+                        enable = { lm.setTestProviderEnabled(provider, true) },
+                        rollback = { lm.removeTestProvider(provider) }
+                    )) activeProviders.add(provider)
             } catch (_: Throwable) {
             }
+        }
+        if (activeProviders.isEmpty()) {
+            providersAttached = false
         }
     }
 
@@ -205,6 +271,7 @@ class StandaloneLocationService : Service() {
             }
         }
         activeProviders.clear()
+        providersAttached = false
     }
 
     private fun startPushLoop() {
@@ -214,27 +281,73 @@ class StandaloneLocationService : Service() {
         }
         scheduler = exec
         exec.scheduleWithFixedDelay(
-            { pushTick() },
+            { if (scheduler === exec) pushTick(exec) },
             0L,
-            1000L,
+            scheduledIntervalMs,
             TimeUnit.MILLISECONDS
         )
     }
 
-    private fun pushTick() {
+    private fun expired(config: MockConfig) =
+        AutoStop.expired(config, System.currentTimeMillis(), SystemClock.elapsedRealtime())
+
+    // Serialize with onStartCommand so an old tick cannot stop a newly saved session.
+    private fun stopExpired(config: MockConfig, forceStopIfStale: Boolean = false) {
+        if (!AppConfigStore.expire(this, config)) {
+            if (forceStopIfStale && !isRunning) {
+                stopRunningEngine()
+                stopForegroundAndSelf()
+            }
+            return
+        }
+        stopRunningEngine()
+        notifyStateChanged(running = false, enabled = false)
+        stopForegroundAndSelf()
+        runCatching {
+            val lctx = localized
+            val notification = NotificationCompat.Builder(this, CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_nav_location)
+                .setContentTitle(lctx.getString(R.string.app_name))
+                .setContentText(lctx.getString(R.string.auto_restored))
+                .setAutoCancel(true)
+                .setOnlyAlertOnce(true)
+                .build()
+            getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION_ID + 1, notification)
+        }
+    }
+
+    private fun pushTick(owner: ScheduledExecutorService) {
         try {
             if (!isRunning || Thread.currentThread().isInterrupted) return
-            val config = ConfigManager.AppConfigStore.loadPrivate(this)
+            val config = AppConfigStore.loadPrivate(this)
             if (!config.enabled || config.workMode != ConfigManager.WorkMode.STANDALONE || !config.isCoordinateReady()) {
-                isRunning = false
-                stopForegroundAndSelf()
+                main.post {
+                    if (scheduler === owner && AppConfigStore.loadPrivate(this) === config) {
+                        stopRunningEngine()
+                        stopForegroundAndSelf()
+                    }
+                }
                 return
+            }
+            if (expired(config)) {
+                main.post { if (scheduler === owner && isRunning) stopExpired(config) }
+                return
+            }
+            if (config.pushIntervalMs != scheduledIntervalMs) {
+                main.post {
+                    if (scheduler === owner && isRunning && scheduledIntervalMs != config.pushIntervalMs) {
+                        scheduledIntervalMs = config.pushIntervalMs
+                        startPushLoop()
+                    }
+                }
             }
             val lm = getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return
             var latestGpsLoc: Location? = null
             var fallbackLoc: Location? = null
-            for (provider in activeProviders.toList()) {
-                if (!isRunning || Thread.currentThread().isInterrupted) return
+            var providerRemoved = false
+            for (provider in activeProviders) {
+                if (!isRunning || scheduler !== owner || Thread.currentThread().isInterrupted ||
+                    AppConfigStore.loadPrivate(this) !== config) return
                 val loc = buildStandaloneLocation(provider, config)
                 try {
                     lm.setTestProviderLocation(provider, loc)
@@ -244,24 +357,51 @@ class StandaloneLocationService : Service() {
                         fallbackLoc = loc
                     }
                 } catch (_: SecurityException) {
-                    // 运行期间被撤销了模拟位置权限，立刻干净退出
-                    ConfigManager.AppConfigStore.save(this, config.copy(enabled = false))
-                    isRunning = false
-                    notifyStateChanged(running = false, enabled = false, permissionFailed = true)
-                    stopForegroundAndSelf()
+                    main.post {
+                        if (scheduler === owner && isRunning && AppConfigStore.stopStandalone(this, config)) {
+                            stopRunningEngine()
+                            notifyStateChanged(running = false, enabled = false, permissionFailed = true)
+                            stopForegroundAndSelf()
+                        }
+                    }
                     return
+                } catch (_: IllegalArgumentException) {
+                    providerRemoved = true
                 } catch (_: Throwable) {
                 }
             }
 
-            // 每 5 秒在动态轨迹模式下刷新一次状态栏实时坐标（优先 GPS，回退首个成功推送的 provider）
-            val tick = tickCounter.incrementAndGet()
+            if (providerRemoved && latestGpsLoc == null && fallbackLoc == null) {
+                main.post {
+                    if (scheduler !== owner || !isRunning) return@post
+                    setupTestProviders()
+                    if (activeProviders.isEmpty()) {
+                        AppConfigStore.stopStandalone(this, config)
+                        stopRunningEngine()
+                        notifyStateChanged(running = false, enabled = false, permissionFailed = true)
+                        stopForegroundAndSelf()
+                    }
+                }
+                return
+            }
+
+            val now = SystemClock.elapsedRealtime()
             val notifyLoc = latestGpsLoc ?: fallbackLoc
+            val configChanged = config.configVersion != lastNotifiedVersion
+            val routeRefreshDue = config.isRouteReady() && !config.routePaused && notifyLoc != null && now - lastNoticeMs >= 5000L
             if (isRunning && !Thread.currentThread().isInterrupted &&
-                config.isRouteReady() && notifyLoc != null && tick % 5 == 0
+                scheduler === owner && (configChanged || routeRefreshDue)
             ) {
-                val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-                nm?.notify(NOTIFICATION_ID, buildNotification(config, notifyLoc))
+                lastNotifiedVersion = config.configVersion
+                if (routeRefreshDue) lastNoticeMs = now
+                main.post {
+                    if (scheduler === owner && isRunning && AppConfigStore.loadPrivate(this) === config) {
+                        runCatching {
+                            getSystemService(NotificationManager::class.java)?.notify(
+                                NOTIFICATION_ID, buildNotification(config, if (config.isRouteReady()) notifyLoc else null))
+                        }
+                    }
+                }
             }
         } catch (_: Throwable) {
         }
@@ -274,7 +414,8 @@ class StandaloneLocationService : Service() {
             nowWallMs = System.currentTimeMillis(),
             nowElapsedMs = SystemClock.elapsedRealtime()
         )
-        val sample = MockLocationFactory.computeSample(provider, config, elapsedRouteSec)
+        val sample = MockLocationFactory.computeSample(provider, config, elapsedRouteSec,
+            nowElapsedMs = SystemClock.elapsedRealtime())
 
         loc.latitude = sample.latitude
         loc.longitude = sample.longitude
@@ -285,11 +426,9 @@ class StandaloneLocationService : Service() {
         loc.time = System.currentTimeMillis()
         loc.elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos()
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            loc.verticalAccuracyMeters = (sample.accuracyMeters * 1.2f).coerceAtLeast(3.0f)
-            loc.speedAccuracyMetersPerSecond = if (loc.speed > 0f) 0.5f else 0.1f
-            loc.bearingAccuracyDegrees = if (loc.speed > 0f) 8.0f else 15.0f
-        }
+        loc.verticalAccuracyMeters = sample.verticalAccuracyMeters
+        loc.speedAccuracyMetersPerSecond = sample.speedAccuracyMps
+        loc.bearingAccuracyDegrees = sample.bearingAccuracyDegrees
 
         if (sample.satellites != null) {
             loc.extras = Bundle().apply { putInt("satellites", sample.satellites) }
@@ -302,10 +441,10 @@ class StandaloneLocationService : Service() {
         if (nm.getNotificationChannel(CHANNEL_ID) == null) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "位置模拟服务状态",
+                localized.getString(R.string.notification_channel),
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "独立模式下持续向系统提供测试位置信息"
+                description = localized.getString(R.string.notification_description)
                 setShowBadge(false)
             }
             nm.createNotificationChannel(channel)
@@ -325,20 +464,21 @@ class StandaloneLocationService : Service() {
         val stopIntent = PendingIntent.getService(
             this,
             1,
-            Intent(this, StandaloneLocationService::class.java).apply { action = ACTION_STOP },
+            Intent(this, StandaloneLocationService::class.java).setAction(ACTION_STOP).setIdentifier("standalone-$session").putExtra(EXTRA_SESSION, session),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val content = if (config.isRouteReady()) {
             if (liveLoc != null) {
                 String.format(
                     Locale.US,
-                    "轨迹仿真中 · %.5f, %.5f (%.1f m/s)",
+                    localized.getString(R.string.notification_live),
                     liveLoc.latitude,
                     liveLoc.longitude,
                     liveLoc.speed
                 )
             } else {
-                String.format(Locale.US, "轨迹仿真中 · %.1f m/s", config.routeSpeedMps)
+                String.format(Locale.US, localized.getString(R.string.notification_speed),
+                    if (config.routePaused) 0f else config.routeSpeedMps * config.routeRate)
             }
         } else {
             String.format(Locale.US, "WGS-84: %.5f, %.5f", config.wgs84Lat, config.wgs84Lng)
@@ -346,12 +486,21 @@ class StandaloneLocationService : Service() {
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_nav_location)
-            .setContentTitle("晨雾罗盘 · 独立模式运行中")
+            .setContentTitle(localized.getString(R.string.notification_running))
             .setContentText(content)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(openIntent)
-            .addAction(0, "停止", stopIntent)
+            .apply {
+                if (config.isRouteReady()) {
+                    val toggle = PendingIntent.getService(this@StandaloneLocationService, 2,
+                        Intent(this@StandaloneLocationService, StandaloneLocationService::class.java)
+                            .setAction(ACTION_TOGGLE_PAUSE).setIdentifier("standalone-$session").putExtra(EXTRA_SESSION, session),
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+                    addAction(0, localized.getString(if (config.routePaused) R.string.route_resume else R.string.route_pause), toggle)
+                }
+            }
+            .addAction(0, localized.getString(R.string.notification_stop), stopIntent)
             .build()
     }
 
@@ -372,14 +521,19 @@ class StandaloneLocationService : Service() {
     companion object {
         private const val CHANNEL_ID = "mistcompass_mock_channel"
         private const val NOTIFICATION_ID = 1001
-        private const val POWER_LOW_LEGACY = 1
-        private const val ACCURACY_FINE_LEGACY = 1
+        private const val EXTRA_SESSION = "session"
 
+        const val ACTION_TOGGLE_PAUSE = "io.github.luo5.mistcompass.action.TOGGLE_PAUSE"
         const val ACTION_STOP = "io.github.luo5.mistcompass.action.STOP_STANDALONE"
         const val ACTION_STATE_CHANGED = "io.github.luo5.mistcompass.action.STANDALONE_STATE_CHANGED"
         const val EXTRA_RUNNING = "extra_running"
         const val EXTRA_ENABLED = "extra_enabled"
         const val EXTRA_PERMISSION_FAILED = "extra_permission_failed"
+
+        // stopService can return before onDestroy removes the test providers.
+        @Volatile
+        var providersAttached = false
+            private set
 
         @Volatile
         var isRunning: Boolean = false
@@ -392,7 +546,6 @@ class StandaloneLocationService : Service() {
 
         fun stop(context: Context) {
             context.stopService(Intent(context, StandaloneLocationService::class.java))
-            isRunning = false
         }
     }
 }

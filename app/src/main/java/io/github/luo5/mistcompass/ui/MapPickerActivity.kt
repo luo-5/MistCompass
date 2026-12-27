@@ -3,12 +3,18 @@
 package io.github.luo5.mistcompass.ui
 
 import android.annotation.SuppressLint
-import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.ViewGroup
+import android.text.InputFilter
+import android.text.InputType
+import android.view.View
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -21,22 +27,30 @@ import android.widget.LinearLayout
 import android.widget.RadioButton
 import android.widget.RadioGroup
 import android.widget.TextView
+import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
-import androidx.appcompat.app.AppCompatDelegate
+import androidx.core.widget.doAfterTextChanged
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import io.github.luo5.mistcompass.BuildConfig
 import io.github.luo5.mistcompass.R
 import io.github.luo5.mistcompass.config.ConfigManager
 import io.github.luo5.mistcompass.config.ConfigManager.CoordSystem
+import io.github.luo5.mistcompass.config.TileSourceStore
 import io.github.luo5.mistcompass.databinding.ActivityMapPickerBinding
+import io.github.luo5.mistcompass.util.OfflineCityIndex
 import io.github.luo5.mistcompass.util.CoordinateConverter
 import io.github.luo5.mistcompass.util.MapTileValidator
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.button.MaterialButton
 import com.google.android.material.snackbar.Snackbar
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
+import java.net.InetAddress
+import java.net.URI
+import java.net.URL
 import java.util.Locale
+import javax.net.ssl.HttpsURLConnection
 
 class MapPickerActivity : AppCompatActivity() {
 
@@ -52,7 +66,6 @@ class MapPickerActivity : AppCompatActivity() {
     private var requestedCoordSystem: CoordSystem = CoordSystem.GCJ02
     private var targetField: String = TARGET_MAIN
 
-    @Volatile
     private var trackedCoords: TrackedCoords = createTrackedCoords(
         ConfigManager.DEFAULT_INPUT_LAT,
         ConfigManager.DEFAULT_INPUT_LNG,
@@ -64,12 +77,19 @@ class MapPickerActivity : AppCompatActivity() {
     private var counterpartCrs: CoordSystem = CoordSystem.GCJ02
     private var counterpartIsStart: Boolean = false
 
-    private var pageReady: Boolean = false
-    private var currentTileLayer: String = "osm"
+    private val drawRoute by lazy { intent.getBooleanExtra(EXTRA_DRAW_ROUTE, false) }
+    private var routePoints = ""
+    private var pageReady = false
+    private var resumed = false
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val callbacks = UiCallbacks({ mainHandler.post(it) }, { mainHandler.removeCallbacksAndMessages(null) })
+    private val tileSources by lazy { TileSourceStore(this) }
+    private val panelBack = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() = closePanel()
+    }
     private var restoredZoom: Int? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO)
         super.onCreate(savedInstanceState)
         binding = ActivityMapPickerBinding.inflate(layoutInflater)
         setContentView(binding.root)
@@ -77,14 +97,14 @@ class MapPickerActivity : AppCompatActivity() {
         val baseTop = binding.root.paddingTop
         val baseBottom = binding.root.paddingBottom
         ViewCompat.setOnApplyWindowInsetsListener(binding.root) { v, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime())
             v.setPadding(v.paddingLeft, baseTop + bars.top, v.paddingRight, baseBottom + bars.bottom)
             insets
         }
 
-        binding.btnMapBack.setOnClickListener {
-            finish()
-        }
+        onBackPressedDispatcher.addCallback(this, panelBack)
+        binding.btnMapBack.setOnClickListener { if (panelBack.isEnabled) closePanel() else finish() }
+        binding.closePanel.setOnClickListener { closePanel() }
 
         targetField = intent.getStringExtra(EXTRA_TARGET_FIELD)?.takeIf { it.isNotBlank() } ?: TARGET_MAIN
         val rawCrs = intent.getStringExtra(EXTRA_COORD_SYSTEM) ?: CoordSystem.GCJ02.name
@@ -97,15 +117,12 @@ class MapPickerActivity : AppCompatActivity() {
         var initLng = if (pairedValid) extraLng else ConfigManager.DEFAULT_INPUT_LNG
 
         if (savedInstanceState != null) {
+            routePoints = savedInstanceState.getString(EXTRA_ROUTE_POINTS).orEmpty()
             val savedLat = savedInstanceState.getDouble(STATE_CENTER_LAT, Double.NaN)
             val savedLng = savedInstanceState.getDouble(STATE_CENTER_LNG, Double.NaN)
             if (CoordinateConverter.isValidCoordinate(savedLat, savedLng)) {
                 initLat = savedLat
                 initLng = savedLng
-            }
-            val savedLayer = savedInstanceState.getString(STATE_TILE_LAYER)
-            if (savedLayer == "osm" || savedLayer == "custom") {
-                currentTileLayer = savedLayer
             }
             if (savedInstanceState.containsKey(STATE_ZOOM)) {
                 restoredZoom = savedInstanceState.getInt(STATE_ZOOM)
@@ -126,12 +143,12 @@ class MapPickerActivity : AppCompatActivity() {
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
+        if (drawRoute) outState.putString(EXTRA_ROUTE_POINTS, routePoints)
         val snap = trackedCoords
         val lat = if (requestedCoordSystem == CoordSystem.WGS84) snap.wgsLat else snap.gcjLat
         val lng = if (requestedCoordSystem == CoordSystem.WGS84) snap.wgsLng else snap.gcjLng
         outState.putDouble(STATE_CENTER_LAT, lat)
         outState.putDouble(STATE_CENTER_LNG, lng)
-        outState.putString(STATE_TILE_LAYER, currentTileLayer)
         restoredZoom?.let { outState.putInt(STATE_ZOOM, it) }
         super.onSaveInstanceState(outState)
     }
@@ -145,7 +162,9 @@ class MapPickerActivity : AppCompatActivity() {
     }
 
     private fun syncTileToggleUi() {
-        val targetId = if (currentTileLayer == "custom") R.id.btnTileCustom else R.id.btnTileOsm
+        val source = tileSources.selected()?.takeIf { MapTileValidator.isValidCustomTemplate(it.url) }
+        val targetId = if (source != null) R.id.btnTileCustom else R.id.btnTileOsm
+        binding.btnTileCustom.text = source?.name ?: getString(R.string.tile_custom)
         if (binding.toggleTileSource.checkedButtonId != targetId) {
             binding.toggleTileSource.check(targetId)
         }
@@ -154,9 +173,10 @@ class MapPickerActivity : AppCompatActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     @Suppress("DEPRECATION")
     private fun setupWebView(initLat: Double, initLng: Double) {
+        val tileUserAgent = "MistCompass/${BuildConfig.VERSION_NAME} (+https://github.com/luo-5/MistCompass)"
         binding.webViewMap.settings.apply {
             javaScriptEnabled = true
-            domStorageEnabled = true
+            domStorageEnabled = false
             cacheMode = WebSettings.LOAD_DEFAULT
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             allowFileAccess = false
@@ -165,7 +185,7 @@ class MapPickerActivity : AppCompatActivity() {
             allowUniversalAccessFromFileURLs = false
             useWideViewPort = true
             loadWithOverviewMode = true
-            userAgentString = "MistCompass/${BuildConfig.VERSION_NAME} (+https://github.com/luo-5/MistCompass)"
+            userAgentString = tileUserAgent
         }
         binding.webViewMap.addJavascriptInterface(MapJsBridge(), "AndroidBridge")
         binding.webViewMap.webChromeClient = WebChromeClient()
@@ -177,37 +197,25 @@ class MapPickerActivity : AppCompatActivity() {
 
             override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
                 val url = request?.url?.toString().orEmpty()
-                if (url.startsWith(ASSET_MAP_URL)) {
+                if (url == ASSET_MAP_URL) {
                     return null
                 }
                 if (!MapTileValidator.isSafeTileRequestUrl(url)) {
-                    return WebResourceResponse(
-                        "text/plain",
-                        "utf-8",
-                        403,
-                        "Forbidden",
-                        emptyMap(),
-                        ByteArrayInputStream(ByteArray(0))
-                    )
+                    return emptyResponse(403, "Forbidden")
                 }
-                return null
+                // Enforce DNS-resolved public-IP validation and validated redirects (blocks DNS rebinding & 30x SSRF).
+                return fetchSafeTile(url, tileUserAgent)
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
+                if (callbacks.closed || isFinishing || url != ASSET_MAP_URL || view == null || view !== binding.webViewMap) return
                 pageReady = true
-                val prefs = getSharedPreferences(MAP_PREFS_NAME, Context.MODE_PRIVATE)
-                val savedCustomUrl = prefs.getString(KEY_CUSTOM_TILE_URL, "").orEmpty()
-                val savedCustomCrs = parseCoordSystem(prefs.getString(KEY_CUSTOM_TILE_CRS, CoordSystem.WGS84.name)).name
-                if (savedCustomUrl.isNotBlank() && MapTileValidator.isValidCustomTemplate(savedCustomUrl)) {
-                    val customJs = "window.setCustomTileTemplate(${JSONObject.quote(savedCustomUrl)}, ${JSONObject.quote(savedCustomCrs)});"
-                    binding.webViewMap.evaluateJavascript(customJs, null)
-                } else if (currentTileLayer == "custom") {
-                    currentTileLayer = "osm"
-                }
-
-                syncTileToggleUi()
-                binding.webViewMap.evaluateJavascript("window.setTileLayer(${JSONObject.quote(currentTileLayer)});", null)
+                val isNight = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+                view.evaluateJavascript("if(window.setDarkMode){window.setDarkMode($isNight);}", null)
+                view.evaluateJavascript("window.setMapActive($resumed);", null)
+                if (getString(R.string.map_language) == "en") view.evaluateJavascript("window.useEnglish();", null)
+                applyTileSource()
 
                 val script = String.format(
                     Locale.US,
@@ -221,7 +229,9 @@ class MapPickerActivity : AppCompatActivity() {
                     binding.webViewMap.evaluateJavascript("if(window.setZoomFromAndroid){window.setZoomFromAndroid($z);}", null)
                 }
 
-                if (CoordinateConverter.isValidCoordinate(counterpartLat, counterpartLng)) {
+                if (drawRoute) {
+                    binding.webViewMap.evaluateJavascript("window.startRouteDrawing(${JSONObject.quote(routePoints)});", null)
+                } else if (CoordinateConverter.isValidCoordinate(counterpartLat, counterpartLng)) {
                     val cpScript = String.format(
                         Locale.US,
                         "window.setRouteCounterpart(%.8f, %.8f, %s, %b);",
@@ -239,31 +249,12 @@ class MapPickerActivity : AppCompatActivity() {
 
     private fun setupControls() {
         binding.btnTileOsm.setOnClickListener {
-            currentTileLayer = "osm"
-            if (pageReady) {
-                binding.webViewMap.evaluateJavascript("window.setTileLayer('osm');", null)
-            }
+            tileSources.select(null)
+            applyTileSource()
+            closePanel()
         }
-        binding.btnTileCustom.setOnClickListener {
-            val prefs = getSharedPreferences(MAP_PREFS_NAME, Context.MODE_PRIVATE)
-            val savedUrl = prefs.getString(KEY_CUSTOM_TILE_URL, "").orEmpty()
-            if (savedUrl.isBlank() || currentTileLayer == "custom") {
-                showCustomTileDialog()
-            } else {
-                currentTileLayer = "custom"
-                if (pageReady) {
-                    binding.webViewMap.evaluateJavascript("window.setTileLayer('custom');", null)
-                }
-            }
-        }
-        binding.btnTileCustom.setOnLongClickListener {
-            showCustomTileDialog()
-            true
-        }
-
-        binding.btnJumpInput.setOnClickListener {
-            showJumpDialog()
-        }
+        binding.btnTileCustom.setOnClickListener { showSourcePanel() }
+        binding.btnJumpInput.setOnClickListener { showSearchPanel() }
 
         binding.btnMapCopyCoords.setOnClickListener {
             val snap = trackedCoords
@@ -275,10 +266,24 @@ class MapPickerActivity : AppCompatActivity() {
                 if (requestedCoordSystem == CoordSystem.WGS84) snap.wgsLng else snap.gcjLng
             )
             cm.setPrimaryClip(ClipData.newPlainText("coords", text))
-            Snackbar.make(binding.root, "已复制当前坐标到剪贴板", Snackbar.LENGTH_SHORT).show()
+            Snackbar.make(binding.root, getString(R.string.map_copied), Snackbar.LENGTH_SHORT).show()
+        }
+
+        if (drawRoute) {
+            binding.coordinateRow.visibility = View.GONE
+            binding.routeControls.visibility = View.VISIBLE
+            binding.btnConfirmMapPick.setText(R.string.map_route_apply)
+            binding.btnConfirmMapPick.isEnabled = false
+            binding.routeUndo.setOnClickListener { binding.webViewMap.evaluateJavascript("window.undoRoutePoint();", null) }
+            binding.routeClear.setOnClickListener { binding.webViewMap.evaluateJavascript("window.clearRoute();", null) }
         }
 
         binding.btnConfirmMapPick.setOnClickListener {
+            if (drawRoute) {
+                setResult(RESULT_OK, Intent().putExtra(EXTRA_ROUTE_POINTS, routePoints))
+                finish()
+                return@setOnClickListener
+            }
             val snap = trackedCoords
             val outLat = if (requestedCoordSystem == CoordSystem.WGS84) snap.wgsLat else snap.gcjLat
             val outLng = if (requestedCoordSystem == CoordSystem.WGS84) snap.wgsLng else snap.gcjLng
@@ -293,130 +298,163 @@ class MapPickerActivity : AppCompatActivity() {
         }
     }
 
-    private fun showCustomTileDialog() {
-        val prefs = getSharedPreferences(MAP_PREFS_NAME, Context.MODE_PRIVATE)
-        val savedUrl = prefs.getString(KEY_CUSTOM_TILE_URL, "").orEmpty()
-        val savedCrs = prefs.getString(KEY_CUSTOM_TILE_CRS, CoordSystem.WGS84.name)
-            ?: CoordSystem.WGS84.name
-
-        val container = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(48, 28, 48, 12)
+    private fun applyTileSource() {
+        syncTileToggleUi()
+        if (!pageReady) return
+        val source = tileSources.selected()?.takeIf { MapTileValidator.isValidCustomTemplate(it.url) }
+        val script = if (source == null) {
+            "window.setCustomTileTemplate('', 'WGS84'); window.setTileLayer('osm');"
+        } else {
+            "window.setCustomTileTemplate(${JSONObject.quote(source.url)}, ${JSONObject.quote(source.crs.name)});" +
+                "window.setTileLayer('custom');"
         }
-        val hintLabel = TextView(this).apply {
-            text = "请输入合法授权的 HTTPS 瓦片模板 URL，须包含 {z}、{x}、{y}（可选 {s}）："
-            textSize = 12f
-        }
-        val input = EditText(this).apply {
-            hint = "https://example.com/tiles/{z}/{x}/{y}.png"
-            setText(savedUrl)
-            setSingleLine(true)
-        }
-        val crsGroup = RadioGroup(this).apply {
-            orientation = RadioGroup.HORIZONTAL
-            setPadding(0, 16, 0, 0)
-        }
-        val rbWgs = RadioButton(this).apply {
-            text = "WGS-84"
-            id = android.view.View.generateViewId()
-        }
-        val rbGcj = RadioButton(this).apply {
-            text = "GCJ-02"
-            id = android.view.View.generateViewId()
-        }
-        crsGroup.addView(rbWgs)
-        crsGroup.addView(rbGcj)
-        crsGroup.check(if (savedCrs == CoordSystem.GCJ02.name) rbGcj.id else rbWgs.id)
-
-        container.addView(hintLabel)
-        container.addView(input)
-        container.addView(crsGroup)
-
-        val dialog = MaterialAlertDialogBuilder(this)
-            .setTitle("自定义瓦片 URL 模板")
-            .setView(container)
-            .setCancelable(false)
-            .setNeutralButton("清除") { _, _ ->
-                prefs.edit().remove(KEY_CUSTOM_TILE_URL).remove(KEY_CUSTOM_TILE_CRS).apply()
-                currentTileLayer = "osm"
-                syncTileToggleUi()
-                if (pageReady) {
-                    binding.webViewMap.evaluateJavascript("window.setCustomTileTemplate('', 'WGS84');", null)
-                }
-                Snackbar.make(binding.root, "已清除自定义瓦片源，切回 OSM", Snackbar.LENGTH_SHORT).show()
-            }
-            .setNegativeButton(R.string.btn_cancel) { _, _ ->
-                syncTileToggleUi()
-            }
-            .setPositiveButton("保存并应用", null)
-            .create()
-        dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val url = input.text?.toString()?.trim().orEmpty()
-                if (!MapTileValidator.isValidCustomTemplate(url)) {
-                    input.error = "URL 须为外部安全 https:// 模板并包含 {z} {x} {y}"
-                    return@setOnClickListener
-                }
-                val crs = if (crsGroup.checkedRadioButtonId == rbGcj.id) CoordSystem.GCJ02.name else CoordSystem.WGS84.name
-                prefs.edit()
-                    .putString(KEY_CUSTOM_TILE_URL, url)
-                    .putString(KEY_CUSTOM_TILE_CRS, crs)
-                    .apply()
-                currentTileLayer = "custom"
-                syncTileToggleUi()
-                if (pageReady) {
-                    val js = "window.setCustomTileTemplate(${JSONObject.quote(url)}, ${JSONObject.quote(crs)}); window.setTileLayer('custom');"
-                    binding.webViewMap.evaluateJavascript(js, null)
-                }
-                dialog.dismiss()
-            }
-        }
-        dialog.show()
+        binding.webViewMap.evaluateJavascript(script, null)
     }
 
-    private fun showJumpDialog() {
-        val snap = trackedCoords
-        val input = EditText(this).apply {
-            hint = getString(R.string.hint_jump_coords)
-            setText(
-                String.format(
-                    Locale.US,
-                    "%.6f, %.6f",
-                    if (requestedCoordSystem == CoordSystem.WGS84) snap.wgsLat else snap.gcjLat,
-                    if (requestedCoordSystem == CoordSystem.WGS84) snap.wgsLng else snap.gcjLng
-                )
-            )
-            setPadding(48, 32, 48, 24)
+    private fun openPanel(): LinearLayout {
+        binding.mapFields.removeAllViews()
+        binding.mapPanel.visibility = View.VISIBLE
+        binding.bottomCardConfirm.visibility = View.GONE
+        binding.mapPanel.scrollTo(0, 0)
+        panelBack.isEnabled = true
+        return binding.mapFields
+    }
+
+    private fun closePanel() {
+        panelBack.isEnabled = false
+        binding.mapPanel.visibility = View.GONE
+        binding.bottomCardConfirm.visibility = View.VISIBLE
+        WindowCompat.getInsetsController(window, binding.root).hide(WindowInsetsCompat.Type.ime())
+        syncTileToggleUi()
+    }
+
+    private val touchSize get() = (48 * resources.displayMetrics.density).toInt()
+
+    private fun field(hintRes: Int, limit: Int) = EditText(this).apply {
+        setHint(hintRes)
+        setSingleLine(true)
+        minimumHeight = touchSize
+        filters = arrayOf(InputFilter.LengthFilter(limit))
+    }
+
+    private fun action(label: String, block: () -> Unit) = MaterialButton(this).apply {
+        text = label
+        minimumHeight = touchSize
+        minimumWidth = touchSize
+        isAllCaps = false
+        setOnClickListener { block() }
+    }
+
+    private fun showSourcePanel() {
+        val panel = openPanel()
+        val rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        panel.addView(rows)
+        val name = field(R.string.source_name, 48)
+        val url = field(R.string.map_custom_title, 2048).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
         }
-        val dialog = MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.title_jump_coords)
-            .setView(input)
-            .setNegativeButton(R.string.btn_cancel, null)
-            .setPositiveButton(R.string.btn_confirm, null)
-            .create()
-        dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val parsed = CoordinateConverter.parseLatLngText(input.text?.toString().orEmpty())
-                if (parsed == null) {
-                    input.error = getString(R.string.msg_invalid_coords)
-                    return@setOnClickListener
-                }
-                updateTrackedCoords(parsed.lat, parsed.lng, requestedCoordSystem.name)
-                renderCoordTexts()
-                if (pageReady) {
-                    val js = String.format(
-                        Locale.US,
-                        "window.setCenterFromAndroid(%.8f, %.8f, %s);",
-                        parsed.lat,
-                        parsed.lng,
-                        JSONObject.quote(requestedCoordSystem.name)
-                    )
-                    binding.webViewMap.evaluateJavascript(js, null)
-                }
-                dialog.dismiss()
+        val wgs = RadioButton(this).apply {
+            id = View.generateViewId()
+            minimumHeight = touchSize
+            setText(R.string.coord_wgs84)
+        }
+        val gcj = RadioButton(this).apply {
+            id = View.generateViewId()
+            minimumHeight = touchSize
+            setText(R.string.coord_gcj02)
+        }
+        val crs = RadioGroup(this).apply {
+            addView(wgs)
+            addView(gcj)
+            check(wgs.id)
+        }
+        fun refreshSources() {
+            rows.removeAllViews()
+            for (source in tileSources.list()) {
+                val row = LinearLayout(this)
+                row.addView(action("${source.name} · ${source.crs.name}") {
+                    if (tileSources.select(source.name)) {
+                        applyTileSource()
+                        closePanel()
+                    } else {
+                        Snackbar.make(binding.root, R.string.map_invalid, Snackbar.LENGTH_SHORT).show()
+                    }
+                }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                row.addView(action(getString(R.string.btn_delete)) {
+                    tileSources.delete(source.name)
+                    if (name.text.toString() == source.name) {
+                        name.text.clear()
+                        url.text.clear()
+                    }
+                    applyTileSource()
+                    refreshSources()
+                })
+                rows.addView(row)
             }
         }
-        dialog.show()
+        tileSources.selected()?.let { source ->
+            name.setText(source.name)
+            url.setText(source.url)
+            crs.check(if (source.crs == CoordSystem.WGS84) wgs.id else gcj.id)
+        }
+        refreshSources()
+        panel.addView(TextView(this).apply { setText(R.string.map_custom_help) })
+        panel.addView(name)
+        panel.addView(url)
+        panel.addView(crs)
+        panel.addView(action(getString(R.string.save_apply)) {
+            val template = url.text.toString().trim()
+            val system = if (gcj.isChecked) CoordSystem.GCJ02 else CoordSystem.WGS84
+            val source = TileSourceStore.Source(name.text.toString().trim(), template, system)
+            when {
+                !MapTileValidator.isValidCustomTemplate(template) -> url.error = getString(R.string.map_invalid)
+                !tileSources.save(source) -> name.error = getString(R.string.source_error)
+                else -> {
+                    applyTileSource()
+                    closePanel()
+                }
+            }
+        })
+    }
+
+    private fun showSearchPanel() {
+        val panel = openPanel()
+        val search = field(R.string.city_hint, 64)
+        val rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        panel.addView(search)
+        panel.addView(rows)
+        fun jump(lat: Double, lng: Double, crs: CoordSystem) {
+            if (!pageReady || !CoordinateConverter.isValidCoordinate(lat, lng)) return
+            updateTrackedCoords(lat, lng, crs.name)
+            renderCoordTexts()
+            binding.webViewMap.evaluateJavascript(
+                "window.setCenterFromAndroid($lat, $lng, ${JSONObject.quote(crs.name)});", null
+            )
+            closePanel()
+        }
+        search.doAfterTextChanged { input ->
+            rows.removeAllViews()
+            val query = input.toString().trim()
+            if (query.isEmpty()) return@doAfterTextChanged
+            val cities = OfflineCityIndex.search(query)
+            if (cities.isEmpty()) rows.addView(TextView(this).apply { setText(R.string.city_empty) })
+            for (city in cities.take(12)) {
+                rows.addView(action("${city.zh} · ${city.en}") {
+                    jump(city.lat, city.lng, CoordSystem.WGS84)
+                })
+            }
+        }
+        val input = field(R.string.hint_jump_coords, 256)
+        val snap = trackedCoords
+        val wgs = requestedCoordSystem == CoordSystem.WGS84
+        input.setText(String.format(Locale.US, "%.6f, %.6f", if (wgs) snap.wgsLat else snap.gcjLat,
+            if (wgs) snap.wgsLng else snap.gcjLng))
+        panel.addView(input)
+        panel.addView(action(getString(R.string.btn_jump_coords)) {
+            val parsed = CoordinateConverter.parseLatLngText(input.text.toString())
+            if (parsed == null) input.error = getString(R.string.msg_invalid_coords)
+            else jump(parsed.lat, parsed.lng, requestedCoordSystem)
+        })
     }
 
     private fun createTrackedCoords(lat: Double, lng: Double, coordSystem: String): TrackedCoords {
@@ -438,7 +476,7 @@ class MapPickerActivity : AppCompatActivity() {
         val snap = trackedCoords
         binding.tvMapGcj02.text = String.format(
             Locale.US,
-            "火星: %.6f, %.6f",
+            getString(R.string.map_gcj),
             snap.gcjLat,
             snap.gcjLng
         )
@@ -450,10 +488,31 @@ class MapPickerActivity : AppCompatActivity() {
         )
     }
 
+    override fun onResume() {
+        super.onResume()
+        resumed = true
+        binding.webViewMap.onResume()
+        if (pageReady) binding.webViewMap.evaluateJavascript("window.setMapActive(true);", null)
+    }
+
+    override fun onPause() {
+        resumed = false
+        if (pageReady) binding.webViewMap.evaluateJavascript("window.setMapActive(false);", null)
+        binding.webViewMap.onPause()
+        super.onPause()
+    }
+
     override fun onDestroy() {
+        callbacks.close()
+        pageReady = false
         binding.webViewMap.apply {
             stopLoading()
             removeJavascriptInterface("AndroidBridge")
+            webChromeClient = null
+            webViewClient = WebViewClient()
+            loadUrl("about:blank")
+            (parent as? ViewGroup)?.removeView(this)
+            removeAllViews()
             destroy()
         }
         super.onDestroy()
@@ -461,32 +520,127 @@ class MapPickerActivity : AppCompatActivity() {
 
     inner class MapJsBridge {
         @JavascriptInterface
+        fun onRouteChanged(encoded: String) {
+            if (callbacks.closed || !drawRoute || encoded.length > 120_000) return
+            val rows = if (encoded.isEmpty()) emptyList() else encoded.split('\n', limit = 2001)
+            if (rows.size > 2000) return
+            val points = rows.map { row ->
+                val lat = row.substringBefore(',').toDoubleOrNull() ?: return
+                val lng = row.substringAfter(',', "").toDoubleOrNull() ?: return
+                if (!CoordinateConverter.isValidCoordinate(lat, lng)) return
+                lat to lng
+            }
+            val meters = points.zipWithNext { a, b ->
+                CoordinateConverter.haversineDistanceMeters(a.first, a.second, b.first, b.second)
+            }.sum()
+            callbacks.post {
+                if (isFinishing || isDestroyed) return@post
+                routePoints = encoded
+                binding.routeProgress.text = getString(R.string.map_route_progress, points.size, meters / 1000.0)
+                binding.routeUndo.isEnabled = points.isNotEmpty()
+                binding.routeClear.isEnabled = points.isNotEmpty()
+                binding.btnConfirmMapPick.isEnabled = points.size >= 2
+            }
+        }
+
+        @JavascriptInterface
         fun onCenterChanged(lat: Double, lng: Double, coordSystem: String) {
             if (!CoordinateConverter.isValidCoordinate(lat, lng)) return
-            updateTrackedCoords(lat, lng, coordSystem)
-            runOnUiThread {
-                if (!isFinishing && !isDestroyed) {
-                    renderCoordTexts()
-                }
+            if (coordSystem != CoordSystem.WGS84.name && coordSystem != CoordSystem.GCJ02.name) return
+            callbacks.post {
+                if (isFinishing || isDestroyed) return@post
+                updateTrackedCoords(lat, lng, coordSystem)
+                if (!drawRoute) renderCoordTexts()
             }
         }
 
         @JavascriptInterface
         fun onZoomChanged(zoom: Int) {
-            restoredZoom = zoom
+            if (zoom in 3..18) callbacks.post { restoredZoom = zoom }
         }
+    }
+
+    private fun emptyResponse(status: Int, reason: String) = WebResourceResponse(
+        "text/plain",
+        "utf-8",
+        status,
+        reason,
+        emptyMap(),
+        ByteArrayInputStream(ByteArray(0))
+    )
+
+    private fun fetchSafeTile(initialUrl: String, userAgent: String): WebResourceResponse {
+        var currentUrl = initialUrl
+        for (hop in 0..2) {
+            if (!MapTileValidator.isSafeTileRequestUrl(currentUrl)) return emptyResponse(403, "Forbidden")
+            val host = runCatching { URI(currentUrl).host }.getOrNull()?.trimEnd('.')
+                ?: return emptyResponse(403, "Forbidden")
+            val resolved = runCatching { InetAddress.getAllByName(host) }.getOrNull()
+            if (resolved.isNullOrEmpty() || resolved.any { MapTileValidator.isBlockedInetAddress(it) }) {
+                return emptyResponse(403, "Forbidden")
+            }
+            var conn: HttpsURLConnection? = null
+            try {
+                conn = (URL(currentUrl).openConnection() as? HttpsURLConnection)
+                    ?: return emptyResponse(403, "Forbidden")
+                conn.instanceFollowRedirects = false
+                conn.connectTimeout = 8_000
+                conn.readTimeout = 8_000
+                conn.setRequestProperty("User-Agent", userAgent)
+                conn.setRequestProperty("Accept", "image/webp,image/png,image/*;q=0.8")
+                val code = conn.responseCode
+                if (code in setOf(301, 302, 303, 307, 308)) {
+                    val loc = conn.getHeaderField("Location") ?: return emptyResponse(403, "Forbidden")
+                    currentUrl = runCatching { URI(currentUrl).resolve(loc).toString() }.getOrNull()
+                        ?: return emptyResponse(403, "Forbidden")
+                    continue
+                }
+                if (code !in 200..299) {
+                    return emptyResponse(code.coerceIn(400, 599), conn.responseMessage?.ifBlank { "Error" } ?: "Error")
+                }
+                val contentType = conn.contentType?.substringBefore(';')?.trim()?.lowercase(Locale.ROOT)
+                    ?.takeIf { it.startsWith("image/") } ?: "image/png"
+                val bytes = conn.inputStream.use { input ->
+                    val maxBytes = 2 * 1024 * 1024
+                    val out = java.io.ByteArrayOutputStream()
+                    val buf = ByteArray(8192)
+                    var total = 0
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n <= 0) break
+                        total += n
+                        if (total > maxBytes) return emptyResponse(413, "Payload Too Large")
+                        out.write(buf, 0, n)
+                    }
+                    out.toByteArray()
+                }
+                val headers = mutableMapOf<String, String>()
+                conn.getHeaderField("Cache-Control")?.let { headers["Cache-Control"] = it }
+                return WebResourceResponse(
+                    contentType,
+                    null,
+                    code,
+                    conn.responseMessage?.ifBlank { "OK" } ?: "OK",
+                    headers,
+                    ByteArrayInputStream(bytes)
+                )
+            } catch (_: Throwable) {
+                return emptyResponse(502, "Bad Gateway")
+            } finally {
+                conn?.disconnect()
+            }
+        }
+        return emptyResponse(403, "Too Many Redirects")
     }
 
     companion object {
         private const val ASSET_MAP_URL = "file:///android_asset/map_picker.html"
-        private const val MAP_PREFS_NAME = "mistcompass_map_prefs"
-        private const val KEY_CUSTOM_TILE_URL = "custom_tile_url"
-        private const val KEY_CUSTOM_TILE_CRS = "custom_tile_crs"
         private const val STATE_CENTER_LAT = "state_center_lat"
         private const val STATE_CENTER_LNG = "state_center_lng"
-        private const val STATE_TILE_LAYER = "state_tile_layer"
         private const val STATE_ZOOM = "state_zoom"
 
+        const val EXTRA_DRAW_ROUTE = "draw_route"
+        const val EXTRA_ROUTE_POINTS = "route_points"
         const val EXTRA_INITIAL_LAT = "extra_initial_lat"
         const val EXTRA_INITIAL_LNG = "extra_initial_lng"
         const val EXTRA_COORD_SYSTEM = "extra_coord_system"
