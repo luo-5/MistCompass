@@ -20,6 +20,7 @@ import android.provider.Settings
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.View
+import android.view.ViewGroup
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
@@ -67,6 +68,7 @@ class MainActivity : AppCompatActivity() {
     private var currentRouteStartTimeMs: Long = 0L
     private var currentRouteStartElapsedMs: Long = 0L
     private var pendingStandaloneStart: Boolean = false
+    private var activeCoordSystem: CoordSystem = CoordSystem.GCJ02
     private var lastSavedConfig: MockConfig = MockConfig()
     private val selectedPackages = LinkedHashSet<String>()
     private var hasUnsavedChanges: Boolean = false
@@ -142,7 +144,7 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
                 recorder.render()
-                binding.joystick.isChecked = FloatingJoystickService.isRunning
+                setJoystickSwitchChecked(FloatingJoystickService.isRunning)
                 schedulePreview()
             }
         }
@@ -200,10 +202,13 @@ class MainActivity : AppCompatActivity() {
             else -> {
                 val currentCrs = getSelectedCoordSystem()
                 if (pickedCrs != currentCrs) {
+                    convertRouteEndpoints(currentCrs, pickedCrs)
                     setCoordSystem(pickedCrs)
                 }
                 binding.etLatitude.setText(String.format(Locale.US, "%.6f", lat))
                 binding.etLongitude.setText(String.format(Locale.US, "%.6f", lng))
+                updateWgsPreview()
+                updateRoutePreview()
             }
         }
 
@@ -218,6 +223,7 @@ class MainActivity : AppCompatActivity() {
 
         val headerBaseTop = binding.headerContainer.paddingTop
         val navBaseBottom = binding.bottomNavigationView.paddingBottom
+        val companionBaseBottom = (binding.statusCompanionContainer.layoutParams as? ViewGroup.MarginLayoutParams)?.bottomMargin ?: 0
         ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime())
             binding.headerContainer.setPadding(
@@ -232,6 +238,13 @@ class MainActivity : AppCompatActivity() {
                 binding.bottomNavigationView.paddingRight,
                 navBaseBottom + bars.bottom
             )
+            (binding.statusCompanionContainer.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
+                val targetBottom = companionBaseBottom + bars.bottom
+                if (lp.bottomMargin != targetBottom) {
+                    lp.bottomMargin = targetBottom
+                    binding.statusCompanionContainer.layoutParams = lp
+                }
+            }
             insets
         }
 
@@ -262,12 +275,33 @@ class MainActivity : AppCompatActivity() {
         )
         companion.setState(StatusCompanion.State.HAPPY, showBubble = false, autoRevertMs = 2500L)
         ConsentDialog.showIfNeeded(this)
-        if (savedInstanceState == null) applyShortcut(intent)
+        if (savedInstanceState == null) {
+            applyShortcut(intent)
+            handleTileStartIntent(intent)
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
         applyShortcut(intent)
+        handleTileStartIntent(intent)
+    }
+
+    private fun handleTileStartIntent(intent: Intent) {
+        if (!intent.getBooleanExtra(EXTRA_TILE_START_REQUEST, false)) return
+        intent.removeExtra(EXTRA_TILE_START_REQUEST)
+        if (!ConsentDialog.isAccepted(this)) return
+        val saved = AppConfigStore.load(this)
+        if (saved.workMode != WorkMode.STANDALONE) return
+        if (!saved.enabled) {
+            isProgrammaticUpdate = true
+            binding.switchEnableMock.isChecked = true
+            isProgrammaticUpdate = false
+            saveConfiguration(showFeedback = true)
+        } else if (!StandaloneLocationService.isRunning) {
+            applyWorkModeRuntime(saved, showFeedback = true)
+        }
     }
 
     private fun applyShortcut(intent: Intent) {
@@ -316,14 +350,25 @@ class MainActivity : AppCompatActivity() {
             outState.putInt(STATE_STOP_OPTION, binding.stopOptions.checkedRadioButtonId)
             outState.putString(STATE_STOP_CUSTOM, binding.stopCustomMinutes.text?.toString().orEmpty())
             outState.putBoolean(STATE_STOP_AFTER_ROUTE, binding.stopAfterRoute.isChecked)
+            outState.putInt(STATE_STRATEGY_OPT, binding.strategyOptions.checkedRadioButtonId)
+            outState.putInt(STATE_RADIUS_OPT, binding.radiusOptions.checkedRadioButtonId)
         }
         super.onSaveInstanceState(outState)
     }
 
     override fun onRestoreInstanceState(savedInstanceState: Bundle) {
-        // EditText restores after onCreate. Treat this second binding as restoration too,
-        // otherwise the route endpoint watchers discard the restored polyline and offset.
+        // EditText restores after onCreate. Re-apply authoritative source (fresh persisted config if clean,
+        // or saved draft if dirty) so stale pre-recreation View state never overwrites newer external updates.
         formUpdates.restoring { super.onRestoreInstanceState(savedInstanceState) }
+        if (savedInstanceState.getBoolean(STATE_UNSAVED, false)) {
+            restoreDraftState(savedInstanceState)
+        } else {
+            val navId = savedInstanceState.getInt(STATE_NAV_ID, R.id.nav_location)
+            loadSavedConfig()
+            if (navId == R.id.nav_route || navId == R.id.nav_apps || navId == R.id.nav_location) {
+                binding.bottomNavigationView.selectedItemId = navId
+            }
+        }
         updateModeBadge()
         updateScopeBadge()
         updateWgsPreview()
@@ -399,6 +444,10 @@ class MainActivity : AppCompatActivity() {
         binding.stopCustomMinutes.visibility = if (stopOpt == R.id.stopCustom) View.VISIBLE else View.GONE
         binding.stopCustomMinutes.setText(state.getString(STATE_STOP_CUSTOM, ""))
         binding.stopAfterRoute.isChecked = state.getBoolean(STATE_STOP_AFTER_ROUTE, false)
+        val stratOpt = state.getInt(STATE_STRATEGY_OPT, -1)
+        if (stratOpt != -1) binding.strategyOptions.check(stratOpt)
+        val radiusOpt = state.getInt(STATE_RADIUS_OPT, -1)
+        if (radiusOpt != -1) binding.radiusOptions.check(radiusOpt)
         isProgrammaticUpdate = false
         markUnsaved()
         updateModeBadge()
@@ -551,7 +600,15 @@ class MainActivity : AppCompatActivity() {
 
     private val overlayPermission = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         if (Settings.canDrawOverlays(this)) startJoystick()
-        else binding.joystick.isChecked = false
+        else setJoystickSwitchChecked(false)
+    }
+
+    private fun setJoystickSwitchChecked(checked: Boolean) {
+        if (binding.joystick.isChecked == checked) return
+        val prev = isProgrammaticUpdate
+        isProgrammaticUpdate = true
+        binding.joystick.isChecked = checked
+        isProgrammaticUpdate = prev
     }
 
     private fun joystickReady(): Boolean {
@@ -567,16 +624,17 @@ class MainActivity : AppCompatActivity() {
             check(joystickReady() && Settings.canDrawOverlays(this))
             FloatingJoystickService.start(this)
         }.isSuccess
-        binding.joystick.isChecked = ok
+        setJoystickSwitchChecked(ok)
         if (!ok) Snackbar.make(binding.root, R.string.joystick_failed, Snackbar.LENGTH_LONG).show()
     }
 
     private fun setupJoystick() {
-        binding.joystick.setOnClickListener {
+        binding.joystick.setOnCheckedChangeListener { _, isChecked ->
+            if (isProgrammaticUpdate) return@setOnCheckedChangeListener
             when {
-                !binding.joystick.isChecked -> FloatingJoystickService.stop(this)
+                !isChecked -> FloatingJoystickService.stop(this)
                 !joystickReady() -> {
-                    binding.joystick.isChecked = false
+                    setJoystickSwitchChecked(false)
                     Snackbar.make(binding.root, R.string.joystick_help, Snackbar.LENGTH_LONG).show()
                 }
                 Settings.canDrawOverlays(this) -> startJoystick()
@@ -584,7 +642,7 @@ class MainActivity : AppCompatActivity() {
                     overlayPermission.launch(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                         android.net.Uri.parse("package:$packageName")))
                 }.onFailure {
-                    binding.joystick.isChecked = false
+                    setJoystickSwitchChecked(false)
                     Snackbar.make(binding.root, R.string.joystick_failed, Snackbar.LENGTH_LONG).show()
                 }
             }
@@ -1059,6 +1117,14 @@ class MainActivity : AppCompatActivity() {
             binding.etRouteEndLng.setText(sLng)
             isProgrammaticUpdate = false
 
+            val existingPath = PolylineRouteEngine.decode(playback.routePath)
+            val reversedPath = if (existingPath.size >= 2) {
+                PolylineRouteEngine.encode(existingPath.reversed())
+            } else {
+                ""
+            }
+            playback = playback.copy(routePath = reversedPath, routeOffsetMs = 0L)
+
             markUnsaved()
             updateRoutePreview()
             Snackbar.make(binding.root, getString(R.string.route_swapped), Snackbar.LENGTH_SHORT).show()
@@ -1286,12 +1352,14 @@ class MainActivity : AppCompatActivity() {
     private fun applyFavorite(fav: FavoriteLocationStore.FavoriteLocation) {
         val currentCrs = getSelectedCoordSystem()
         if (fav.coordSystem != currentCrs) {
+            convertRouteEndpoints(currentCrs, fav.coordSystem)
             setCoordSystem(fav.coordSystem)
         }
         binding.etLatitude.setText(String.format(Locale.US, "%.6f", fav.lat))
         binding.etLongitude.setText(String.format(Locale.US, "%.6f", fav.lng))
         markUnsaved()
         updateWgsPreview()
+        updateRoutePreview()
         companion.setState(StatusCompanion.State.SUCCESS, getString(R.string.favorite_applied, fav.name), autoRevertMs = 2500L)
     }
 
@@ -1348,44 +1416,57 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun convertCoordinatePair(
+        latField: android.widget.EditText,
+        lngField: android.widget.EditText,
+        from: CoordSystem,
+        to: CoordSystem
+    ) {
+        if (from == to) return
+        val latVal = latField.text?.toString()?.toDoubleOrNull() ?: Double.NaN
+        val lngVal = lngField.text?.toString()?.toDoubleOrNull() ?: Double.NaN
+        if (CoordinateConverter.isValidCoordinate(latVal, lngVal)) {
+            val converted = if (to == CoordSystem.WGS84) {
+                CoordinateConverter.gcj02ToWgs84(latVal, lngVal)
+            } else {
+                CoordinateConverter.wgs84ToGcj02(latVal, lngVal)
+            }
+            latField.setText(String.format(Locale.US, "%.6f", converted.lat))
+            lngField.setText(String.format(Locale.US, "%.6f", converted.lng))
+        }
+    }
+
+    private fun convertRouteEndpoints(from: CoordSystem, to: CoordSystem) {
+        if (from == to) return
+        val prev = isProgrammaticUpdate
+        isProgrammaticUpdate = true
+        convertCoordinatePair(binding.etRouteStartLat, binding.etRouteStartLng, from, to)
+        convertCoordinatePair(binding.etRouteEndLat, binding.etRouteEndLng, from, to)
+        isProgrammaticUpdate = prev
+    }
+
     private fun handleCoordSystemChange(target: CoordSystem) {
-        val current = getSelectedCoordSystem()
+        // MaterialButton.performClick() toggles checkedButtonId BEFORE calling OnClickListener,
+        // so compare against our tracked activeCoordSystem instead of toggleCoordSystem.checkedButtonId.
+        val current = activeCoordSystem
         if (current == target) return
 
-        fun convertField(latField: android.widget.EditText, lngField: android.widget.EditText) {
-            val latVal = latField.text?.toString()?.toDoubleOrNull() ?: Double.NaN
-            val lngVal = lngField.text?.toString()?.toDoubleOrNull() ?: Double.NaN
-            if (CoordinateConverter.isValidCoordinate(latVal, lngVal)) {
-                val converted = if (target == CoordSystem.WGS84) {
-                    CoordinateConverter.gcj02ToWgs84(latVal, lngVal)
-                } else {
-                    CoordinateConverter.wgs84ToGcj02(latVal, lngVal)
-                }
-                latField.setText(String.format(Locale.US, "%.6f", converted.lat))
-                lngField.setText(String.format(Locale.US, "%.6f", converted.lng))
-            }
-        }
-
+        val prev = isProgrammaticUpdate
         isProgrammaticUpdate = true
-        convertField(binding.etLatitude, binding.etLongitude)
-        convertField(binding.etRouteStartLat, binding.etRouteStartLng)
-        convertField(binding.etRouteEndLat, binding.etRouteEndLng)
-        isProgrammaticUpdate = false
+        convertCoordinatePair(binding.etLatitude, binding.etLongitude, current, target)
+        convertCoordinatePair(binding.etRouteStartLat, binding.etRouteStartLng, current, target)
+        convertCoordinatePair(binding.etRouteEndLat, binding.etRouteEndLng, current, target)
+        isProgrammaticUpdate = prev
         setCoordSystem(target)
         markUnsaved()
         updateWgsPreview()
         updateRoutePreview()
     }
 
-    private fun getSelectedCoordSystem(): CoordSystem {
-        return if (binding.toggleCoordSystem.checkedButtonId == R.id.btnCoordWgs84) {
-            CoordSystem.WGS84
-        } else {
-            CoordSystem.GCJ02
-        }
-    }
+    private fun getSelectedCoordSystem(): CoordSystem = activeCoordSystem
 
     private fun setCoordSystem(crs: CoordSystem) {
+        activeCoordSystem = crs
         binding.toggleCoordSystem.check(
             if (crs == CoordSystem.WGS84) R.id.btnCoordWgs84 else R.id.btnCoordGcj02
         )
@@ -1981,6 +2062,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     companion object {
+        const val EXTRA_TILE_START_REQUEST = "extra_tile_start_request"
         private const val STATE_NAV_ID = "state_nav_id"
         private const val STATE_UNSAVED = "state_unsaved"
         private const val STATE_WORK_MODE = "state_work_mode"
@@ -2008,5 +2090,7 @@ class MainActivity : AppCompatActivity() {
         private const val STATE_STOP_OPTION = "state_stop_option"
         private const val STATE_STOP_CUSTOM = "state_stop_custom"
         private const val STATE_STOP_AFTER_ROUTE = "state_stop_after_route"
+        private const val STATE_STRATEGY_OPT = "state_strategy_opt"
+        private const val STATE_RADIUS_OPT = "state_radius_opt"
     }
 }

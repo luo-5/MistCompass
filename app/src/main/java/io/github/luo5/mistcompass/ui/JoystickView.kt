@@ -38,13 +38,32 @@ class JoystickView(context: Context) : LinearLayout(context) {
 
     private val density = resources.displayMetrics.density
     private fun dp(value: Int) = (value * density).roundToInt()
-    private val ink = context.getColor(R.color.sky_deep)
-    private val paper = context.getColor(R.color.glass_card_bg_solid)
-    private val tint = context.getColor(R.color.sky_soft_bg)
-    private val accent = context.getColor(R.color.sakura_primary)
+    private var ink = context.getColor(R.color.sky_deep)
+    private var paper = context.getColor(R.color.glass_card_bg_solid)
+    private var tint = context.getColor(R.color.sky_soft_bg)
+    private var accent = context.getColor(R.color.sakura_primary)
+    private var borderColor = context.getColor(R.color.sky_border_strong)
+    private var onPrimaryColor = context.getColor(R.color.text_on_primary)
+    private var glowColor = context.getColor(R.color.sky_glow)
     private val touch = dp(48)
     private val sizes = intArrayOf(dp(112), dp(136), dp(160))
     private var sizeIndex = 1
+    private val tools = mutableListOf<Tool>()
+
+    fun applyTheme(themed: Context) {
+        ink = themed.getColor(R.color.sky_deep)
+        paper = themed.getColor(R.color.glass_card_bg_solid)
+        tint = themed.getColor(R.color.sky_soft_bg)
+        accent = themed.getColor(R.color.sakura_primary)
+        borderColor = themed.getColor(R.color.sky_border_strong)
+        onPrimaryColor = themed.getColor(R.color.text_on_primary)
+        glowColor = themed.getColor(R.color.sky_glow)
+        panel.background = rounded(paper, 18).apply { setStroke(dp(1), borderColor) }
+        ball.background = rounded(paper, 28)
+        ball.refreshTheme()
+        tools.forEach { it.refreshTheme() }
+        refresh()
+    }
 
     private val needle = Path().apply {
         moveTo(-6f, 0f)
@@ -109,6 +128,7 @@ class JoystickView(context: Context) : LinearLayout(context) {
                 else -> Unit
             }
             header.addView(tool, LayoutParams(0, touch, 1f))
+            tools.add(tool)
         }
         panel.addView(header)
         val body = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
@@ -162,9 +182,9 @@ class JoystickView(context: Context) : LinearLayout(context) {
     private fun refresh() {
         fun Button.highlight(active: Boolean) {
             isSelected = active
-            setTextColor(if (active) context.getColor(R.color.text_on_primary) else ink)
+            setTextColor(if (active) onPrimaryColor else ink)
             background = RippleDrawable(
-                ColorStateList.valueOf(context.getColor(R.color.sky_glow)),
+                ColorStateList.valueOf(glowColor),
                 rounded(if (active) ink else tint, 14), null
             )
         }
@@ -225,6 +245,7 @@ class JoystickView(context: Context) : LinearLayout(context) {
         override fun performClick() = super.performClick()
 
         override fun onDraw(canvas: Canvas) {
+            if (width <= 0 || height <= 0 || range <= 0f) return
             canvas.translate(width / 2f, height / 2f)
             val radius = range + dp(17)
             paint.color = tint
@@ -242,8 +263,15 @@ class JoystickView(context: Context) : LinearLayout(context) {
             paint.strokeWidth = dp(4).toFloat()
             canvas.drawLine(0f, 0f, x, y, paint)
             canvas.drawCircle(x, y, dp(16).toFloat(), paint)
-            paint.color = if (locked) accent else paper
-            canvas.drawCircle(x, y, dp(5).toFloat(), paint)
+            if (locked) {
+                paint.color = paper
+                canvas.drawCircle(x, y, dp(7).toFloat(), paint)
+                paint.color = accent
+                canvas.drawCircle(x, y, dp(4).toFloat(), paint)
+            } else {
+                paint.color = paper
+                canvas.drawCircle(x, y, dp(5).toFloat(), paint)
+            }
         }
     }
 
@@ -258,6 +286,7 @@ class JoystickView(context: Context) : LinearLayout(context) {
             strokeWidth = 2f
             strokeCap = Paint.Cap.ROUND
         }
+        private var activePointerId = MotionEvent.INVALID_POINTER_ID
         private var lastX = 0
         private var lastY = 0
         private var dragged = false
@@ -265,23 +294,54 @@ class JoystickView(context: Context) : LinearLayout(context) {
         init {
             contentDescription = context.getString(icon.description)
             isFocusable = true
-            background = RippleDrawable(ColorStateList.valueOf(tint), null, rounded(paper, 24))
+            refreshTheme()
+        }
+
+        fun refreshTheme() {
+            paint.color = ink
+            if (icon != Icon.COMPASS) {
+                background = RippleDrawable(ColorStateList.valueOf(tint), null, rounded(paper, 24))
+            }
+            invalidate()
         }
 
         override fun onTouchEvent(event: MotionEvent): Boolean {
             if (icon != Icon.DRAG) return super.onTouchEvent(event)
-            val x = event.rawX.roundToInt()
-            val y = event.rawY.roundToInt()
             when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> dragged = false
-                MotionEvent.ACTION_MOVE -> if (event.pointerCount == 1 && (x != lastX || y != lastY)) {
-                    dragged = true
-                    onDrag(x - lastX, y - lastY)
+                MotionEvent.ACTION_DOWN -> {
+                    activePointerId = event.getPointerId(0)
+                    dragged = false
+                    lastX = event.rawX.roundToInt()
+                    lastY = event.rawY.roundToInt()
                 }
-                MotionEvent.ACTION_UP -> if (!dragged) performClick()
+                MotionEvent.ACTION_POINTER_DOWN -> {
+                    // Cancel drag delta jump when a second finger touches down.
+                    activePointerId = MotionEvent.INVALID_POINTER_ID
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val idx = event.findPointerIndex(activePointerId)
+                    if (event.pointerCount == 1 && idx == 0) {
+                        val x = event.rawX.roundToInt()
+                        val y = event.rawY.roundToInt()
+                        if (x != lastX || y != lastY) {
+                            dragged = true
+                            onDrag(x - lastX, y - lastY)
+                            lastX = x
+                            lastY = y
+                        }
+                    }
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    val wasClick = event.actionMasked == MotionEvent.ACTION_UP && !dragged
+                    activePointerId = MotionEvent.INVALID_POINTER_ID
+                    if (wasClick) performClick()
+                }
+                MotionEvent.ACTION_POINTER_UP -> {
+                    if (event.getPointerId(event.actionIndex) == activePointerId) {
+                        activePointerId = MotionEvent.INVALID_POINTER_ID
+                    }
+                }
             }
-            lastX = x
-            lastY = y
             return true
         }
 

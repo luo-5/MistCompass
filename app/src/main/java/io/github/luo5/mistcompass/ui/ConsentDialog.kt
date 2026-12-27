@@ -10,6 +10,9 @@ import android.text.Editable
 import android.text.TextWatcher
 import android.view.KeyEvent
 import android.view.LayoutInflater
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
 import io.github.luo5.mistcompass.databinding.DialogConsentBinding
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 
@@ -88,11 +91,16 @@ object ConsentDialog {
 
         val timer = object : CountDownTimer(COUNTDOWN_MS, 1000L) {
             override fun onTick(millisUntilFinished: Long) {
+                if (activity.isFinishing || activity.isDestroyed || !dialog.isShowing) {
+                    cancel()
+                    return
+                }
                 val sec = ((millisUntilFinished + 999L) / 1000L).coerceAtLeast(1L)
                 binding.btnConsentConfirm.text = activity.getString(R.string.consent_wait, sec)
             }
 
             override fun onFinish() {
+                if (activity.isFinishing || activity.isDestroyed || !dialog.isShowing) return
                 countdownFinished = true
                 binding.etConsentInput.isEnabled = true
                 binding.btnConsentConfirm.text = activity.getString(R.string.consent_accept)
@@ -117,8 +125,18 @@ object ConsentDialog {
             }
         }
 
+        val lifecycleOwner = activity as? LifecycleOwner
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_DESTROY) {
+                timer.cancel()
+                if (dialog.isShowing) dialog.dismiss()
+            }
+        }
+        lifecycleOwner?.lifecycle?.addObserver(observer)
+
         dialog.setOnDismissListener {
             timer.cancel()
+            lifecycleOwner?.lifecycle?.removeObserver(observer)
         }
 
         dialog.show()

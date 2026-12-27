@@ -93,6 +93,7 @@ class FakeImage {
   get src() { return this._src; }
 }
 
+const rootClasses = new Set();
 const sandbox = {
   console,
   Math: measuredMath,
@@ -115,7 +116,17 @@ const sandbox = {
   innerHeight: 915,
   Image: FakeImage,
   document: {
-    documentElement: {},
+    documentElement: {
+      classList: {
+        toggle(name, force) {
+          const on = force === undefined ? !rootClasses.has(name) : Boolean(force);
+          if (on) rootClasses.add(name);
+          else rootClasses.delete(name);
+          return on;
+        },
+        contains(name) { return rootClasses.has(name); }
+      }
+    },
     title: html.match(/<title>([^<]+)<\/title>/)[1],
     querySelector: () => cityBar,
     querySelectorAll: name => name === '.city-btn' ? cities : zoomButtons,
@@ -422,6 +433,20 @@ const resumed = notified.length;
 listeners.pointermove[0](pointer(1, 300, 400));
 draw();
 assert.equal(notified.length, resumed);
+
+// 12. Native dark-mode override toggles html.dark and updates canvas palette.
+assert.match(html, /html\.dark #mapCanvas/);
+map.setDarkMode(true);
+assert.equal(rootClasses.has('dark'), true);
+fills.length = 0;
+draw();
+assert.ok(fills.includes('#091820'));
+map.setDarkMode(false);
+assert.equal(rootClasses.has('dark'), false);
+fills.length = 0;
+draw();
+assert.ok(fills.includes('#ecfeff'));
+
 events.pagehide();
 assert.equal(liveImages().length, 0);
 assert.equal(frames.size + timers.size, 0);

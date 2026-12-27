@@ -4,6 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <meta name="referrer" content="no-referrer" />
+<meta name="color-scheme" content="light dark" />
 <title>地图选点</title>
 <style>
   * {
@@ -254,6 +255,19 @@
   .city-btn, .tile-retry-pill, .zoom-btn { min-block-size: 48px; min-inline-size: 48px; }
   .tile-retry-pill { top: 148px; }
   @media (max-height: 480px) { .tile-retry-pill { top: 128px; } }
+  html.dark, html.dark body { background: #091820; color-scheme: dark; }
+  html.dark #mapCanvas { filter: brightness(0.72) saturate(0.85); }
+  html.dark .city-btn, html.dark .zoom-btn, html.dark .tile-retry-pill, html.dark .zoom-badge, html.dark .attribution-badge {
+    color: #ccfbf1;
+    background: rgba(15, 38, 46, 0.96);
+    border-color: #33776e;
+  }
+  html.dark .city-btn:active, html.dark .tile-retry-pill:active, html.dark .zoom-btn:active {
+    background: #134342;
+    color: #f2fcfa;
+  }
+  html.dark .crosshair-dot, html.dark .pulse-ring { border-color: #5eead4; }
+  html.dark :where(button):focus-visible { outline-color: #5eead4; }
   @media (prefers-color-scheme: dark) {
     html, body { background: #091820; color-scheme: dark; }
     #mapCanvas { filter: brightness(0.72) saturate(0.85); }
@@ -554,6 +568,15 @@
     updateBadge();
   };
 
+  let forcedDark = null;
+  window.setDarkMode = function(enabled) {
+    forcedDark = !!enabled;
+    if (document.documentElement && document.documentElement.classList) {
+      document.documentElement.classList.toggle('dark', forcedDark);
+    }
+    scheduleRender();
+  };
+
   const darkScheme = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
   if (darkScheme) {
     if (darkScheme.addEventListener) darkScheme.addEventListener('change', scheduleRender);
@@ -671,7 +694,7 @@
     if (centerDirty) notifyAndroid();
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const dark = darkScheme && darkScheme.matches;
+    const dark = forcedDark !== null ? forcedDark : Boolean(darkScheme && darkScheme.matches);
     if (!hasCenter) {
       // Native initialization may still be restoring a custom layer. Never request placeholder tiles.
       ctx.fillStyle = dark ? '#12282f' : '#f0fdfa';

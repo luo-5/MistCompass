@@ -21,6 +21,9 @@ import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
 import io.github.luo5.mistcompass.BuildConfig
 import io.github.luo5.mistcompass.R
 import io.github.luo5.mistcompass.config.DebugControlSettings
@@ -66,9 +69,16 @@ class AboutActivity : AppCompatActivity() {
 
         binding.adbOptIn.isEnabled = ConsentDialog.isAccepted(this)
         binding.adbOptIn.isChecked = DebugControlSettings.enabled(this)
-        binding.adbOptIn.setOnClickListener {
-            DebugControlSettings.setEnabled(this, binding.adbOptIn.isChecked && ConsentDialog.isAccepted(this))
-            binding.adbOptIn.isChecked = DebugControlSettings.enabled(this)
+        var updatingAdbSwitch = false
+        binding.adbOptIn.setOnCheckedChangeListener { _, isChecked ->
+            if (updatingAdbSwitch) return@setOnCheckedChangeListener
+            DebugControlSettings.setEnabled(this, isChecked && ConsentDialog.isAccepted(this))
+            val actual = DebugControlSettings.enabled(this)
+            if (binding.adbOptIn.isChecked != actual) {
+                updatingAdbSwitch = true
+                binding.adbOptIn.isChecked = actual
+                updatingAdbSwitch = false
+            }
         }
 
         binding.diagnostics.setOnClickListener {
@@ -132,22 +142,35 @@ class AboutActivity : AppCompatActivity() {
 
         fun showTextDialog(context: Context, title: String, content: String) {
             val formatted = formatLightMarkdown(content)
+            val density = context.resources.displayMetrics.density
+            val padH = (20 * density).toInt()
+            val padV = (14 * density).toInt()
             val tv = TextView(context).apply {
                 text = formatted
                 textSize = 14f
                 setLineSpacing(0f, 1.35f)
                 setTextIsSelectable(true)
-                setPadding(48, 32, 48, 32)
+                setPadding(padH, padV, padH, padV)
             }
             val scroll = ScrollView(context).apply {
                 addView(tv)
             }
 
-            MaterialAlertDialogBuilder(context)
+            val dialog = MaterialAlertDialogBuilder(context)
                 .setTitle(title)
                 .setView(scroll)
                 .setPositiveButton(R.string.action_close, null)
-                .show()
+                .create()
+            if (context is LifecycleOwner) {
+                val observer = LifecycleEventObserver { _, event ->
+                    if (event == Lifecycle.Event.ON_DESTROY && dialog.isShowing) {
+                        dialog.dismiss()
+                    }
+                }
+                context.lifecycle.addObserver(observer)
+                dialog.setOnDismissListener { context.lifecycle.removeObserver(observer) }
+            }
+            dialog.show()
         }
 
         private fun formatLightMarkdown(raw: String): CharSequence {

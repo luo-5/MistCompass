@@ -7,6 +7,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -45,7 +46,11 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.snackbar.Snackbar
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
+import java.net.InetAddress
+import java.net.URI
+import java.net.URL
 import java.util.Locale
+import javax.net.ssl.HttpsURLConnection
 
 class MapPickerActivity : AppCompatActivity() {
 
@@ -168,9 +173,10 @@ class MapPickerActivity : AppCompatActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     @Suppress("DEPRECATION")
     private fun setupWebView(initLat: Double, initLng: Double) {
+        val tileUserAgent = "MistCompass/${BuildConfig.VERSION_NAME} (+https://github.com/luo-5/MistCompass)"
         binding.webViewMap.settings.apply {
             javaScriptEnabled = true
-            domStorageEnabled = true
+            domStorageEnabled = false
             cacheMode = WebSettings.LOAD_DEFAULT
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             allowFileAccess = false
@@ -179,7 +185,7 @@ class MapPickerActivity : AppCompatActivity() {
             allowUniversalAccessFromFileURLs = false
             useWideViewPort = true
             loadWithOverviewMode = true
-            userAgentString = "MistCompass/${BuildConfig.VERSION_NAME} (+https://github.com/luo-5/MistCompass)"
+            userAgentString = tileUserAgent
         }
         binding.webViewMap.addJavascriptInterface(MapJsBridge(), "AndroidBridge")
         binding.webViewMap.webChromeClient = WebChromeClient()
@@ -195,22 +201,18 @@ class MapPickerActivity : AppCompatActivity() {
                     return null
                 }
                 if (!MapTileValidator.isSafeTileRequestUrl(url)) {
-                    return WebResourceResponse(
-                        "text/plain",
-                        "utf-8",
-                        403,
-                        "Forbidden",
-                        emptyMap(),
-                        ByteArrayInputStream(ByteArray(0))
-                    )
+                    return emptyResponse(403, "Forbidden")
                 }
-                return null
+                // Enforce DNS-resolved public-IP validation and validated redirects (blocks DNS rebinding & 30x SSRF).
+                return fetchSafeTile(url, tileUserAgent)
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
                 if (callbacks.closed || isFinishing || url != ASSET_MAP_URL || view == null || view !== binding.webViewMap) return
                 pageReady = true
+                val isNight = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+                view.evaluateJavascript("if(window.setDarkMode){window.setDarkMode($isNight);}", null)
                 view.evaluateJavascript("window.setMapActive($resumed);", null)
                 if (getString(R.string.map_language) == "en") view.evaluateJavascript("window.useEnglish();", null)
                 applyTileSource()
@@ -556,6 +558,79 @@ class MapPickerActivity : AppCompatActivity() {
         fun onZoomChanged(zoom: Int) {
             if (zoom in 3..18) callbacks.post { restoredZoom = zoom }
         }
+    }
+
+    private fun emptyResponse(status: Int, reason: String) = WebResourceResponse(
+        "text/plain",
+        "utf-8",
+        status,
+        reason,
+        emptyMap(),
+        ByteArrayInputStream(ByteArray(0))
+    )
+
+    private fun fetchSafeTile(initialUrl: String, userAgent: String): WebResourceResponse {
+        var currentUrl = initialUrl
+        for (hop in 0..2) {
+            if (!MapTileValidator.isSafeTileRequestUrl(currentUrl)) return emptyResponse(403, "Forbidden")
+            val host = runCatching { URI(currentUrl).host }.getOrNull()?.trimEnd('.')
+                ?: return emptyResponse(403, "Forbidden")
+            val resolved = runCatching { InetAddress.getAllByName(host) }.getOrNull()
+            if (resolved.isNullOrEmpty() || resolved.any { MapTileValidator.isBlockedInetAddress(it) }) {
+                return emptyResponse(403, "Forbidden")
+            }
+            var conn: HttpsURLConnection? = null
+            try {
+                conn = (URL(currentUrl).openConnection() as? HttpsURLConnection)
+                    ?: return emptyResponse(403, "Forbidden")
+                conn.instanceFollowRedirects = false
+                conn.connectTimeout = 8_000
+                conn.readTimeout = 8_000
+                conn.setRequestProperty("User-Agent", userAgent)
+                conn.setRequestProperty("Accept", "image/webp,image/png,image/*;q=0.8")
+                val code = conn.responseCode
+                if (code in setOf(301, 302, 303, 307, 308)) {
+                    val loc = conn.getHeaderField("Location") ?: return emptyResponse(403, "Forbidden")
+                    currentUrl = runCatching { URI(currentUrl).resolve(loc).toString() }.getOrNull()
+                        ?: return emptyResponse(403, "Forbidden")
+                    continue
+                }
+                if (code !in 200..299) {
+                    return emptyResponse(code.coerceIn(400, 599), conn.responseMessage?.ifBlank { "Error" } ?: "Error")
+                }
+                val contentType = conn.contentType?.substringBefore(';')?.trim()?.lowercase(Locale.ROOT)
+                    ?.takeIf { it.startsWith("image/") } ?: "image/png"
+                val bytes = conn.inputStream.use { input ->
+                    val maxBytes = 2 * 1024 * 1024
+                    val out = java.io.ByteArrayOutputStream()
+                    val buf = ByteArray(8192)
+                    var total = 0
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n <= 0) break
+                        total += n
+                        if (total > maxBytes) return emptyResponse(413, "Payload Too Large")
+                        out.write(buf, 0, n)
+                    }
+                    out.toByteArray()
+                }
+                val headers = mutableMapOf<String, String>()
+                conn.getHeaderField("Cache-Control")?.let { headers["Cache-Control"] = it }
+                return WebResourceResponse(
+                    contentType,
+                    null,
+                    code,
+                    conn.responseMessage?.ifBlank { "OK" } ?: "OK",
+                    headers,
+                    ByteArrayInputStream(bytes)
+                )
+            } catch (_: Throwable) {
+                return emptyResponse(502, "Bad Gateway")
+            } finally {
+                conn?.disconnect()
+            }
+        }
+        return emptyResponse(403, "Too Many Redirects")
     }
 
     companion object {
