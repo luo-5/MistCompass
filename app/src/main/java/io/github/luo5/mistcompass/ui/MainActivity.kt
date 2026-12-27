@@ -86,10 +86,16 @@ class MainActivity : AppCompatActivity() {
     }
 
     internal fun makeSnackbar(text: CharSequence, duration: Int): Snackbar =
-        Snackbar.make(binding.root, text, duration).setAnchorView(binding.bottomNavigationView)
+        Snackbar.make(binding.root, text, duration).apply {
+            setAnchorView(binding.bottomActionContainer)
+            view.elevation = 12f * resources.displayMetrics.density
+        }
 
     internal fun makeSnackbar(@androidx.annotation.StringRes resId: Int, duration: Int): Snackbar =
-        Snackbar.make(binding.root, resId, duration).setAnchorView(binding.bottomNavigationView)
+        Snackbar.make(binding.root, resId, duration).apply {
+            setAnchorView(binding.bottomActionContainer)
+            view.elevation = 12f * resources.displayMetrics.density
+        }
 
     private val standaloneStateReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
